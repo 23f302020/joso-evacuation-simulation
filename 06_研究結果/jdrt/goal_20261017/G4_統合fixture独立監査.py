@@ -312,6 +312,10 @@ def audit_case(folder):
     elif case == 'car_reroute':
         checks['named_branch_exercised'] = one_state('admitted') and any(e['event'] == 'private_reroute'
             and e['route_version'] > 0 for e in events)
+    elif case == 'pedestrian_crossing_blocked_by_minor_left':
+        from scripts.jdrt_choice_fixtures import audit_crossing_fixture
+        geometry_checks, _ = audit_crossing_fixture(folder, m)
+        checks['named_branch_exercised'] = all(geometry_checks.values()) and outcomes == Counter(admitted=len(people))
     elif case == 'drt_parked_current_closure':
         # Independent of the factory: recompute from raw frames, events and hazard.
         removals = [e for e in events if e['event'] == 'actor_removed']

@@ -17,6 +17,15 @@ from scripts.jdrt_realtime_choice_validate import IndependentCarTimes, independe
 from scripts import jdrt_realtime_choice_validate as validator
 
 
+def v7_contract():
+    return dict(pedestrian_squeeze='disabled_jamtime_and_crossing_nonpositive_jammed_warning_unclassified',
+                pedestrian_striping_jamtime_sec=-1, pedestrian_striping_jamtime_crossing_sec=-1)
+
+
+def jam_options():
+    return ['--pedestrian.striping.jamtime', '-1', '--pedestrian.striping.jamtime.crossing', '-1']
+
+
 class SparseVerifierContracts(unittest.TestCase):
     def test_braking_settings_require_motion_identity_and_bound_config(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -46,6 +55,12 @@ class SparseVerifierContracts(unittest.TestCase):
                                                     'native_pair': 'native_pair.json', 'role': 'patched'}}}
             with patch.object(validator, 'native_walking_version_supported', return_value=True):
                 self.assertIsNotNone(validator.native_braking_settings(manifest))
+                v7 = deepcopy(manifest)
+                v7['native_diagnostic_observation_contract'].update(v7_contract())
+                v7['owned_native_process']['popen_args'].extend(jam_options())
+                self.assertIsNotNone(validator.native_braking_settings(v7))
+                v7['owned_native_process']['popen_args'][-1] = '10'
+                self.assertIsNone(validator.native_braking_settings(v7))
                 changed = deepcopy(manifest)
                 changed['native_diagnostic_observation_contract']['motion_integrator'] = 'ballistic'
                 self.assertIsNone(validator.native_braking_settings(changed))
@@ -228,6 +243,19 @@ class NativeWalkingContracts(unittest.TestCase):
             with patch.object(validator, 'ROOT', root):
                 result = validator.audit_actor_stream(folder, manifest, cfg, changed)
             self.assertFalse(result['checks']['reroute_position_continuity'])
+
+            manifest['native_diagnostic_observation_contract'] = v7_contract()
+            actors[-1].update(road_id=':cross', speed_mps='0')
+            table(folder / 'actor_observations.csv.gz', actors)
+            with patch.object(validator, 'ROOT', root):
+                result = validator.audit_actor_stream(folder, manifest, cfg, events)
+            self.assertFalse(result['checks']['no_terminal_internal_pedestrian_stop'])
+            self.assertEqual(result['longest_internal_pedestrian_stops'][0]['duration_sec'], .5)
+            actors[-1]['road_id'] = 'a'
+            table(folder / 'actor_observations.csv.gz', actors)
+            with patch.object(validator, 'ROOT', root):
+                result = validator.audit_actor_stream(folder, manifest, cfg, events)
+            self.assertTrue(result['checks']['no_terminal_internal_pedestrian_stop'])
 
     def test_single_ulp_instantaneous_receipt_jump_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -668,6 +696,20 @@ class PreflightProvenance(unittest.TestCase):
                 self.assertFalse(all(validator.verify_preflight_receipt(receipt, cfg).values()))
 
 
+    def test_v7_requires_crossing_case_and_jam_counterexamples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg, param, receipt = self.evidence(root)
+            cfg['registration_id'] = 'choice_nopedjam_v7_test'
+            with patch.object(validator, 'ROOT', root), patch.object(validator, 'PARAM', param), patch.object(
+                    validator, 'runtime_fingerprint', return_value=receipt['runtime_sha256']), patch.object(
+                    validator, 'verifier_dependencies', return_value=receipt['verifier_dependencies']):
+                checks = validator.verify_preflight_receipt(receipt, cfg)
+            self.assertFalse(checks['complete_native_fixture_suite'])
+            self.assertFalse(checks['current_crossing_independent_PASS'])
+            self.assertFalse(checks['current_counterexamples_PASS'])
+
+
 class RouteHistoryFixtureContracts(unittest.TestCase):
     def audit(self, mutation=None):
         with tempfile.TemporaryDirectory() as name:
@@ -875,7 +917,117 @@ class ParkedAbortStopContracts(unittest.TestCase):
     def test_registered_suite_requires_parked_closure_fixture_last(self):
         from scripts import jdrt_choice_fixtures as fixtures
         self.assertEqual(validator.REQUIRED_FIXTURE_CASES[-1], 'drt_parked_current_closure')
-        self.assertEqual(tuple(fixtures.CASES), validator.REQUIRED_FIXTURE_CASES)
+        self.assertEqual(fixtures.CASES[:-1], validator.REQUIRED_FIXTURE_CASES)
+        self.assertEqual(fixtures.CASES[-1], 'pedestrian_crossing_blocked_by_minor_left')
+
+
+class V7PedestrianContracts(unittest.TestCase):
+    def test_controller_requires_two_finite_nonpositive_config_values(self):
+        from scripts.jdrt_realtime_choice import pedestrian_squeeze_options
+        self.assertEqual(pedestrian_squeeze_options(v7_contract()), jam_options())
+        self.assertEqual(pedestrian_squeeze_options({}), [])
+        for bad in (True, None, 10, float('-inf'), float('nan')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pedestrian_squeeze_options({**v7_contract(), 'pedestrian_striping_jamtime_sec': bad})
+
+    def test_crossing_proof_uses_the_rear_and_rejects_a_vacuous_pass(self):
+        import xml.etree.ElementTree as ET
+        from scripts import jdrt_choice_fixtures as fixtures
+
+        net = ET.fromstring('''<net>
+          <edge id="n_in"><lane id="n_in_1" length="10" shape="0,0 10,0"/></edge>
+          <edge id=":turn" function="internal"><lane id=":turn_0" length="10" shape="10,0 20,0"/></edge>
+          <edge id="e_out"><lane id="e_out_1" length="10" shape="20,0 30,0"/></edge>
+          <edge id=":cross" function="crossing">
+            <lane id=":cross_0" outlineShape="10,-3 12,-3 12,3 10,3"/>
+          </edge>
+          <connection from="n_in" to="e_out" fromLane="1" toLane="1" via=":turn_0"/>
+          <connection from=":turn" to="e_out" fromLane="0" toLane="1"/>
+        </net>''')
+        types = ET.fromstring('''<routes><vType id="car" length="4.5"/>
+                                 <vType id="walk_type3"/></routes>''')
+
+        def frame(actor, t, road, speed, x, y, pos, lane=''):
+            return dict(actor_id=actor, time_sec=t, road_id=road, speed_mps=speed,
+                        x=x, y=y, lane_position_m=pos, lane_id=lane)
+
+        blocker, walker = fixtures.CROSSING_BLOCKER, fixtures.CROSSING_WALKER
+        actors = [frame(blocker, 1.0, ':turn', 0, 13, 0, 3, ':turn_0'),
+                  frame(blocker, 1.5, ':turn', 1, 17, 0, 7, ':turn_0'),
+                  frame(blocker, 2.0, ':turn', 2, 18, 0, 8, ':turn_0'),
+                  frame(walker, 1.0, ':cross', 0, 11, 2, 2),
+                  frame(walker, 1.5, ':cross', 0, 11, 2, 2),
+                  frame(walker, 2.0, ':cross', 1, 11, 1.5, 2.5),
+                  frame(walker, 2.5, 'w_out', 1, 11, -3, 0),
+                  frame('fixture_priority_0', 1.0, ':through', 4, 0, 0, 0)]
+        proof = fixtures.crossing_body_proof(net, types, actors, .5)
+        self.assertGreater(proof['rear_margin_before_resume_m'], 0)
+        self.assertGreater(proof['body_to_walker_at_resume_m'], proof['walker_radius_m'])
+        self.assertTrue(proof['left_crossing_after_resume'])
+        self.assertNotIn('blocked_at_sec', fixtures.crossing_body_proof(net, types, actors[:-1], .5))
+        self.assertNotIn('resumed_at_sec', fixtures.crossing_body_proof(
+            net, types, [row for row in actors if row is not actors[4]], .5))
+        actors[1].update(x=16, lane_position_m=6)
+        proof = fixtures.crossing_body_proof(net, types, actors, .5)
+        self.assertLessEqual(proof['rear_margin_before_resume_m'], 0)
+        actors[5].update(x=16, y=0)
+        proof = fixtures.crossing_body_proof(net, types, actors, .5)
+        self.assertLessEqual(proof['body_to_walker_at_resume_m'], proof['walker_radius_m'])
+
+    def test_formal_fixture_validation_requires_crossing_evidence(self):
+        from scripts import jdrt_choice_fixtures as fixtures
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / 'manifest.json').write_text(json.dumps({'fixture_case': fixtures.CROSSING_CASE}))
+            manifest = {'purpose': 'fixture', 'input_directory': ''}
+            for closed in (False, True):
+                with self.subTest(closed=closed), patch.object(validator, 'ROOT', folder), patch.object(
+                        fixtures, 'audit_crossing_fixture', return_value=({'body_clear': closed}, {'measured': True})):
+                    report = validator.audit_fixture_timing(folder, manifest, {}, [])
+                self.assertIs(report['applicable'], True)
+                self.assertIs(report['core_adoption_permitted'], False)
+                self.assertEqual(report['status'], 'PASS' if closed else 'INVALID')
+
+    def test_warning_free_log_requires_exact_v7_arguments_and_jammed_stays_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / 'hazard.csv').write_text('edge_id,mode,closure_sec\n', encoding='utf-8')
+            log = folder / 'sumo_errors.log'
+            sumo_log = folder / 'sumo.log'
+            sumo_log.touch()
+            manifest = {'registration_id': 'choice_nopedjam_v7_test', 'input_directory': '',
+                        'native_diagnostic_observation_contract': v7_contract(),
+                        'owned_native_process': {'popen_args': ['sumo', *jam_options()]},
+                        'summary': {'counts': dict(teleports=0, collisions=0, missing_vehicle_subscriptions=0,
+                                                   missing_person_subscriptions=0)}}
+
+            def audit(m, raw=''):
+                log.write_bytes(raw.encode())
+                m['summary']['sumo_errors'] = dict(bytes=log.stat().st_size, warning_count=int(bool(raw)),
+                    error_count=0, handled_route_rejection_count=0, unhandled_error_count=0,
+                    collision_teleport_count=0, gridlock_teleport_count=0)
+                with patch.object(validator, 'ROOT', folder):
+                    return validator.audit_native_logs(folder, m, [], {'removal_observations': {}})
+
+            self.assertEqual(audit(manifest)['status'], 'PASS')
+            for arguments in ([], jam_options()[:2], [*jam_options(), *jam_options()[:2]],
+                              [*jam_options()[:-1], '10']):
+                altered = deepcopy(manifest)
+                altered['owned_native_process']['popen_args'] = ['sumo', *arguments]
+                report = audit(altered)
+                self.assertFalse(report['checks']['pedestrian_squeeze_disabled_args'])
+                self.assertEqual(report['status'], 'INVALID')
+            altered = deepcopy(manifest)
+            altered['native_diagnostic_observation_contract'] = {}
+            self.assertEqual(audit(altered)['status'], 'INVALID')
+            line = "Warning: Person 'walker' is jammed on edge ':cross', time=9."
+            report = audit(manifest, line)
+            self.assertEqual(report['unknown'], [line])
+            self.assertEqual(report['status'], 'INVALID')
+            sumo_log.write_text(line, encoding='utf-8')
+            report = audit(manifest)
+            self.assertFalse(report['checks']['no_jammed_in_sumo_log'])
+            self.assertEqual(report['status'], 'INVALID')
 
 
 if __name__ == '__main__':

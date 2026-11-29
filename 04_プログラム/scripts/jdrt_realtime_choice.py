@@ -106,6 +106,21 @@ PARAM = ROOT / '04_プログラム/config/jdrt_realtime_choice_v1.json'
 FINAL = {'admitted','boundary_exit','capacity_rejected','no_origin_connection','no_route','walk_limit','initial_or_current_closed','route_cut','stranded_drt','time_limit'}
 
 
+def pedestrian_squeeze_options(contract):
+    """Build the registered pedestrian options, preserving legacy contracts."""
+    keys = ('pedestrian_striping_jamtime_sec', 'pedestrian_striping_jamtime_crossing_sec')
+    marker = 'pedestrian_squeeze'
+    if not any(key in contract for key in (*keys, marker)):
+        return []
+    values = [contract.get(key) for key in keys]
+    if (contract.get(marker) != 'disabled_jamtime_and_crossing_nonpositive_jammed_warning_unclassified'
+            or any(type(value) not in (int, float) or not -math.inf < value <= 0
+                   for value in values)):
+        raise ValueError('Unsupported pedestrian squeeze contract')
+    return ['--pedestrian.striping.jamtime', str(values[0]),
+            '--pedestrian.striping.jamtime.crossing', str(values[1])]
+
+
 def stamp():return datetime.now(timezone(timedelta(hours=9))).isoformat()
 
 def atomic_json(path,data):
@@ -513,12 +528,15 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None)
             raise RuntimeError('Preflight primary evidence or verifier dependencies changed')
     run_dir = (workspace / 'technical' / run_id / 'execution' if purpose == 'fixture'
                else workspace / ('runs' if purpose == 'core' else 'smoke') / run_id)
-    run_dir.mkdir(parents=True, exist_ok=False)
     native_contract = parameters['native_diagnostic_observation_contract']
+    pedestrian_options = pedestrian_squeeze_options(native_contract)
+    if parameters['registration_id'].startswith('choice_nopedjam_v7_') and not pedestrian_options:
+        raise ValueError('v7 requires the pedestrian squeeze contract')
     if (native_contract['raw_vehicle_emergency_deceleration_required'] is not True
             or native_contract['motion_integrator'] != 'semi_implicit_euler_explicit_same_as_prior_native_default'
             or native_contract['emergency_warning_threshold'] != 1.):
         raise ValueError('Unsupported native diagnostic observation contract')
+    run_dir.mkdir(parents=True, exist_ok=False)
     scenario, seed = cell['scenario'], cell['seed']
     end = parameters['simulation']['duration_sec'] if purpose in ('core', 'fixture') else smoke_end
     manifest = {'protocol': parameters['protocol'], 'registration_id': parameters['registration_id'],
@@ -657,7 +675,7 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None)
         command = [str(binary), '--net-file', os.path.relpath(directory / 'bounded.net.xml', run_dir),
             '--route-files', 'types.rou.xml', '--step-length', str(manifest['step_sec']), '--seed', str(seed),
             '--begin', '0', '--end', str(end + 1), '--time-to-teleport', '-1', '--collision.action', 'teleport',
-            '--step-method.ballistic', 'false', '--emergencydecel.warning-threshold',
+            *pedestrian_options, '--step-method.ballistic', 'false', '--emergencydecel.warning-threshold',
             str(parameters['native_diagnostic_observation_contract']['emergency_warning_threshold']),
             '--no-step-log', 'true', '--duration-log.disable', 'true', '--error-log', 'sumo_errors.log',
             '--log', 'sumo.log', '--tripinfo-output', 'tripinfo.xml', '--tripinfo-output.write-unfinished', 'true']

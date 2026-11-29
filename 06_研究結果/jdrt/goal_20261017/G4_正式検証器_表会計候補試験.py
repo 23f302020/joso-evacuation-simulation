@@ -474,6 +474,37 @@ def main(suite_id, historical=False):
         results.append({'case': name, 'expected': 'all_warnings_evidence_classified',
                         'pass': result['status'] == 'INVALID' and result['checks']['all_warnings_evidence_classified'] is False,
                         'failed_checks': [k for k, v in result['checks'].items() if not v]})
+    for index, case in enumerate(suite['cases']):
+        if case['case'] != 'pedestrian_crossing_blocked_by_minor_left':
+            continue
+        folder = technical / case['child_run_id'] / 'execution'
+        m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        events = [json.loads(line) for line in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
+        actor, movement = (baseline[index]['components'][key] for key in ('actor_stream', 'movement_events'))
+        target = folder / 'sumo_errors.log'
+        raw = original_read(target, encoding='utf-8')
+        for name in ('v7_jam_argument_changed', 'v7_jam_argument_missing', 'v7_jammed_warning'):
+            changed = deepcopy(m)
+            text = raw
+            expected = 'pedestrian_squeeze_disabled_args'
+            command = changed['owned_native_process']['popen_args']
+            at = command.index('--pedestrian.striping.jamtime')
+            if name == 'v7_jam_argument_changed':
+                command[at + 1] = '10'
+            elif name == 'v7_jam_argument_missing':
+                del command[at:at + 2]
+            else:
+                if text and not text.endswith('\n'):
+                    text += '\n'
+                text += "Warning: Person 'fixture_crossing_walker' is jammed on edge ':J_c0', time=22.00.\n"
+                expected = 'all_warnings_evidence_classified'
+            def fake_read(path, *args, **kwargs):
+                return text if path == target else original_read(path, *args, **kwargs)
+            with patch.object(Path, 'read_text', fake_read):
+                result = validator.audit_native_logs(folder, changed, events, actor, movement)
+            results.append({'case': name, 'expected': expected,
+                            'pass': result['status'] == 'INVALID' and result['checks'][expected] is False,
+                            'failed_checks': [k for k, v in result['checks'].items() if not v]})
     results.extend(transition_counterexamples(technical, suite['cases']))
     results.extend(route_history_counterexamples(technical, suite['cases']))
     parked = parked_abort_counterexamples(technical, suite['cases'], baseline)

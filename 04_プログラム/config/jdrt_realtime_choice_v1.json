@@ -67,7 +67,7 @@
   "pap": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_PreAnalysisPlan_v1.md",
   "registry_document": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_ParameterRegistry_v1.md",
   "state_contract": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_状態遷移仕様_v1.md",
-  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_parkedabort_v6",
+  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_nopedjam_v7",
   "input_directory": "inputs/registered01",
   "parent_input_manifest": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_b_boundary_v2/inputs/registered01/manifest.json",
   "parent_registry": "04_プログラム/config/jdrt_realtime_b_boundary_v2.json",
@@ -161,13 +161,13 @@
     "interpretation": "gate_and_urgency_package_not_gate_only"
   },
   "record_files": [
-    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_full実験記録.md",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_full実験記録.md",
     "05_タスク管理/jdrt/JDRT-受付代替行動_詳細タスク.md",
     "context.md",
     "00_全体整理/決定ログ.md",
     "00_全体整理/現状把握_静的・動的シミュレーション整理.md",
     "00_全体整理/現状把握_静的・動的シミュレーション整理.html",
-    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_セル検証台帳.jsonl"
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_セル検証台帳.jsonl"
   ],
   "execution": {
     "timing_contract": "pre_step_end_v1",
@@ -860,9 +860,35 @@
         "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_stopindex_v5/inputs/registered01/manifest.json",
         "sha256": "2fadb08c11698d490926adc34e7a31c7578903c28d9ab9ca1d6b2daa349b7a20"
       }
+    },
+    {
+      "at_jst": "2026-11-29T15:45:08+09:00",
+      "kind": "pedestrian_squeeze_disabled_technical_reregistration_v7",
+      "authority": "JD-20261128-v7-K-decision (K-1..K-5, K-8..K-11, K-13); U-8 in JD-20261127-v7-diag-D2-posthoc-decision",
+      "previous_registered_config_sha256": "99bf3c235a34a4a0b1a28affa71b588d249e0eb0a78169f2be4026f84082e9c3",
+      "previous_registration": "choice_parked_abort_v6_20261121",
+      "previous_current_accepted_cells": 47,
+      "previous_technical_document": {
+        "path": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_停車中除去分類_技術再登録_v6.md",
+        "sha256": "c31ff2443c96afa3faa19bbae7fe5586b012311785b92f00ec5d5c7b6bc30ec9"
+      },
+      "v6_disposition": "keep_47_as_history_reject_48_after_registration_before_school_pull",
+      "cell_set_changed": false,
+      "scientific_conditions_changed": false,
+      "changed_common_implementation": [
+        "04_プログラム/scripts/jdrt_realtime_choice.py",
+        "04_プログラム/scripts/jdrt_realtime_choice_validate.py"
+      ],
+      "sumo_options_added": {
+        "--pedestrian.striping.jamtime": "-1",
+        "--pedestrian.striping.jamtime.crossing": "-1"
+      },
+      "jammed_warning": "unclassified_INVALID",
+      "new_fixture_case": "pedestrian_crossing_blocked_by_minor_left",
+      "status": "REGISTERED_TECHNICAL_PREPARATION_NOT_READY"
     }
   ],
-  "registration_id": "choice_parked_abort_v6_20261121",
+  "registration_id": "choice_nopedjam_v7_20261129",
   "native_diagnostic_observation_contract": {
     "raw_vehicle_emergency_deceleration_required": true,
     "motion_integrator": "semi_implicit_euler_explicit_same_as_prior_native_default",
@@ -871,7 +897,10 @@
     "unknown_or_missing_evidence": "INVALID_preserve_stop",
     "native_emergency_stop": "not_newly_accepted",
     "no_original_core_readoption": true,
-    "parked_drt_abort_stop_on_current_closure": "abort_only_with_parked_stop_bit_same_time_closure_applied_initial_or_current_closed"
+    "parked_drt_abort_stop_on_current_closure": "abort_only_with_parked_stop_bit_same_time_closure_applied_initial_or_current_closed",
+    "pedestrian_striping_jamtime_sec": -1,
+    "pedestrian_striping_jamtime_crossing_sec": -1,
+    "pedestrian_squeeze": "disabled_jamtime_and_crossing_nonpositive_jammed_warning_unclassified"
   },
-  "native_observation_addendum": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_停車中除去分類_技術再登録_v6.md"
+  "native_observation_addendum": "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_歩行者強制通過無効_技術再登録_v7.md"
 }

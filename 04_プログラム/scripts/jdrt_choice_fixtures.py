@@ -26,9 +26,13 @@ CASES = ('walk_reroute', 'walk_reroute_limit', 'walk_budget', 'walk_reverse',
          'car_lane_calibration', 'car_lane_alternative', 'car_lane_cut',
          'walk_short_calibration', 'walk_short_repeated',
          'car_transition_calibration', 'car_transition_closure', 'car_transition_arrival',
-         'delivery_past_closure', 'drt_parked_current_closure')
+         'delivery_past_closure', 'drt_parked_current_closure',
+         'pedestrian_crossing_blocked_by_minor_left')
 # Appended last so existing child IDs (CASES.index) never move.
 PARKED_REFERENCE_CASE = 'pickup_internal_timeout'
+CROSSING_CASE = CASES[-1]
+CROSSING_BLOCKER = 'fixture_minor_left'
+CROSSING_WALKER = 'fixture_crossing_walker'
 
 
 def car_lane_connections():
@@ -215,6 +219,36 @@ def native_transition_reference(folder, step_sec):
                               for p in (folder / 'manifest.json', actors, native_net)}}
 
 
+def crossing_fixture_people(graphs):
+    """Technical demand on a priority road and its minor left turn."""
+    traffic = [(CROSSING_BLOCKER, 'n_in', 'e_out', 5, 12.),
+               *((f'fixture_priority_{i}', 'e_in', 'w_out', i * 3, 12.) for i in range(11)),
+               (CROSSING_WALKER, 'e_in', 'w_out', 14, 0.)]
+    people, origins, positions, terms = [], [], [], []
+    for actor, start, end, ready, offset in traffic:
+        walk = actor == CROSSING_WALKER
+        pid = actor if walk else actor + '_driver'
+        place = 'fixture_origin_' + actor
+        terminal = 'facility_' + end
+        mode = 'pedestrian' if walk else 'passenger'
+        position = graphs[mode]['nodes'][start]['length'] - offset - .5
+        path = json.dumps([start, end])
+        people.append(dict(person_id=pid, source_person_id=pid, origin_id=place,
+                           person_type='type3', base_mode='walk' if walk else 'car',
+                           vehicle_id='' if walk else actor, ready_sec=ready,
+                           intent_u05='False', intent_u50='False'))
+        origins.append(dict(origin_id=place, edge_id=start, terminal_id=terminal,
+                            car_route='[]' if walk else path, walk_route=path if walk else '[]',
+                            walk_length_m=sum(graphs['pedestrian']['nodes'][edge]['length']
+                                              for edge in (start, end)) if walk else ''))
+        positions.append(dict(kind='origin', place_id=place,
+                              car_pos_m=0. if walk else position, pedestrian_pos_m=position if walk else 0.))
+        if not any(term['terminal_id'] == terminal for term in terms):
+            terms.append(dict(terminal_id=terminal, kind='facility', edge_id=end, capacity=len(traffic)))
+            positions.append(dict(kind='terminal', place_id=terminal, car_pos_m=35., pedestrian_pos_m=25.))
+    return people, origins, positions, terms
+
+
 def prepare(case, run_id, params):
     directory = ROOT / params['workspace'] / 'technical' / run_id / 'fixture_inputs'
     directory.mkdir(parents=True, exist_ok=False)
@@ -241,6 +275,8 @@ def prepare(case, run_id, params):
     if case.startswith('car_transition_'):
         coordinates = [(name, 130 if name in ('C', 'F') else x,
                         100 if name == 'F' else y) for name, x, y in coordinates]
+    if case == CROSSING_CASE:
+        coordinates = [('J', 0, 0), ('E', 100, 0), ('W', -100, 0), ('N', 0, 100), ('S', 0, -100)]
     for name, x, y in coordinates:
         attrs = {'id': name, 'x': str(x), 'y': str(y), 'type': 'priority'}
         if base.startswith('pickup_internal') and name == 'B':
@@ -256,6 +292,10 @@ def prepare(case, run_id, params):
         links.extend([('s0', 'B', 'S'), ('s1', 'S', 'C')])
     if case.startswith('walk_short_'):
         links.extend([('w0', 'A', 'W'), ('w1', 'W', 'E')])
+    if case == CROSSING_CASE:
+        links = [(side.lower() + suffix, a, b)
+                 for side in ('N', 'S', 'E', 'W')
+                 for suffix, a, b in (('_in', side, 'J'), ('_out', 'J', side))]
     for name, a, b in links:
         attrs = {'id': name, 'from': a, 'to': b, 'speed': '5', 'numLanes': '1',
                  'allow': 'passenger', 'sidewalkWidth': '2'}
@@ -272,6 +312,8 @@ def prepare(case, run_id, params):
                 attrs['length'] = '0.1'  # Artificial short native lane, not a research input.
         if name == 'd1' and case == 'walk_reroute_limit':
             attrs['shape'] = '100,100 100,2100 200,2100 200,100'
+        if case == CROSSING_CASE:
+            attrs['priority'] = '5' if name[0] in 'ew' else '1'
         ET.SubElement(edges, 'edge', **attrs)
     for name, tree in [('nodes.xml', nodes), ('edges.xml', edges)]:
         ET.ElementTree(tree).write(directory / name, encoding='utf-8', xml_declaration=True)
@@ -283,9 +325,15 @@ def prepare(case, run_id, params):
                           'fromLane': str(source), 'toLane': str(target)})
         ET.ElementTree(connections).write(directory / 'connections.xml', encoding='utf-8', xml_declaration=True)
         connection_arguments = ['--connection-files', 'connections.xml']
+    if case == CROSSING_CASE:
+        connections = ET.Element('connections')
+        ET.SubElement(connections, 'crossing', node='J', edges='n_in n_out', priority='false')
+        ET.ElementTree(connections).write(directory / 'connections.xml', encoding='utf-8', xml_declaration=True)
+        connection_arguments = ['--connection-files', 'connections.xml']
     result = subprocess.run([str(toolchain['netconvert']), '--node-files', 'nodes.xml',
         '--edge-files', 'edges.xml', '--output-file', 'bounded.net.xml', '--no-turnarounds', 'true',
-        '--walkingareas', 'true', '--crossings.guess', 'true'] + connection_arguments,
+        '--walkingareas', 'true', '--crossings.guess', 'false' if case == CROSSING_CASE else 'true']
+        + connection_arguments,
         cwd=directory, capture_output=True, text=True)
     (directory / 'netconvert.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     result.check_returncode()
@@ -433,7 +481,8 @@ def prepare(case, run_id, params):
     if case == 'shared_capacity':
         terms.append({'terminal_id': 'exit', 'kind': 'boundary_exit', 'edge_id': terminal_edge, 'capacity': ''})
     people, origins, positions = [], [], []
-    for i in range(3 if case == 'shared_capacity' else 2 if case.startswith('walk_short_') else 1):
+    for i in range(0 if case == CROSSING_CASE else
+                   3 if case == 'shared_capacity' else 2 if case.startswith('walk_short_') else 1):
         origin, pid = 'origin_' + str(i), 'fixture_person_' + str(i)
         terminal = 'exit' if case == 'shared_capacity' and i == 2 else 'facility'
         people.append({'person_id': pid, 'source_person_id': pid, 'origin_id': origin,
@@ -453,6 +502,13 @@ def prepare(case, run_id, params):
                           'pedestrian_pos_m': person_start_pos})
     positions.extend({'kind': 'terminal', 'place_id': term['terminal_id'], 'car_pos_m': end_pos,
                       'pedestrian_pos_m': end_pos} for term in terms)
+    if case == CROSSING_CASE:
+        people, origins, positions, terms = crossing_fixture_people(data)
+        for mode, start, end in [('passenger', 'n_in', 'e_out'), ('passenger', 'e_in', 'w_out'),
+                                 ('pedestrian', 'e_in', 'w_out')]:
+            if not any(a == start and b == end or (mode == 'pedestrian' and a == end and b == start)
+                       for a, b, _ in data[mode]['edges']):
+                raise ValueError('Converted crossing fixture lacks the registered artificial path: ' + start + ' to ' + end)
     write_csv(directory / 'terminals.csv', terms)
     write_csv(directory / 'origins.csv', origins)
     write_csv(directory / 'destinations_fixed_reference.csv', origins)
@@ -463,7 +519,8 @@ def prepare(case, run_id, params):
     manifest = {'protocol': parameters['protocol'], 'registration_id': parameters['registration_id'],
                 'native_diagnostic_observation_contract': parameters['native_diagnostic_observation_contract'],
                 'fixture_case': case, 'research_adoption_permitted': False,
-                'depot_edge': 'g0', 'people': len(people), 'created_at_jst': stamp(),
+                'depot_edge': 'e_in' if case == CROSSING_CASE else 'g0',
+                'people': len(people), 'created_at_jst': stamp(),
                 'base_parameter_sha256': sha(PARAM), 'synthetic_conditions': True,
                 'source_sha256': {p.relative_to(ROOT).as_posix(): sha(p) for p in (Path(__file__), PARAM)},
                 'artifacts': {p.name: sha(p) for p in directory.iterdir() if p.is_file()}}
@@ -472,6 +529,150 @@ def prepare(case, run_id, params):
         manifest['source_sha256'].update(timing['source_sha256'])
     atomic_json(directory / 'manifest.json', manifest)
     return directory
+
+
+def crossing_body_proof(net, types, observations, step):
+    """Apply the synthetic counterpart of B5S to native lane and actor evidence."""
+    from shapely import get_coordinates
+    from shapely.geometry import LineString, Point, Polygon
+    from shapely.ops import substring
+
+    def shape(value):
+        return [tuple(map(float, text.split(',')[:2])) for text in value.split()]
+
+    lanes = {lane['id']: lane for element in net.findall('edge')
+             for lane in (node.attrib for node in element.findall('lane'))}
+    crossings = [edge for edge in net.findall('edge') if edge.get('function') == 'crossing']
+    crossing, = crossings
+    crossing_lane = crossing.find('lane')
+    polygon = Polygon(shape(crossing_lane.attrib['outlineShape']))
+    external, = [c for c in net.findall('connection') if c.get('from') == 'n_in' and c.get('to') == 'e_out']
+    lane_ids = ['n_in_' + external.attrib['fromLane']]
+    turn, via = set(), external.attrib['via']
+    while via:
+        if via in turn or not via.startswith(':'):
+            raise ValueError('Invalid fixture turn chain')
+        turn.add(via)
+        lane_ids.append(via)
+        edge, index = via.rsplit('_', 1)
+        link, = [c for c in net.findall('connection') if c.get('from') == edge
+                 and c.get('fromLane') == index and c.get('to') == 'e_out']
+        via = link.get('via')
+    outbound = 'e_out_' + external.attrib['toLane']
+    lane_ids.append(outbound)
+
+    lines, offsets, lengths, exit_positions = {}, {}, {}, []
+    total = 0.
+    for lane_id in lane_ids:
+        lane = lanes[lane_id]
+        line = LineString(shape(lane['shape']))
+        length = float(lane['length'])
+        if not line.is_simple or not line.length > 0 or not length > 0 or not polygon.is_valid:
+            raise ValueError('Unusable synthetic crossing geometry')
+        lines[lane_id], offsets[lane_id], lengths[lane_id] = line, total, length
+        exit_positions.extend(total + line.project(Point(x, y)) * length / line.length
+                              for x, y in get_coordinates(line.intersection(polygon)))
+        total += length
+    exit_position = max(exit_positions)
+    car_type = types.find("vType[@id='car']")
+    walk_type = types.find("vType[@id='walk_type3']")
+    car_length = float(car_type.attrib['length'])
+    car_width = float(car_type.get('width', '1.8'))
+    walker_width = float(walk_type.get('width', '0.478'))
+    if not all(math.isfinite(x) and x > 0 for x in (car_length, car_width, walker_width)):
+        raise ValueError('Invalid fixture actor dimensions')
+
+    cars, walks, priority = {}, {}, set()
+    for row in observations:
+        actor = row['actor_id']
+        at = float(row['time_sec'])
+        if actor in (CROSSING_BLOCKER, CROSSING_WALKER):
+            series = cars if actor == CROSSING_BLOCKER else walks
+            if at in series:
+                raise ValueError('Duplicate fixture actor frame')
+            series[at] = row
+        elif (actor.startswith('fixture_priority_') and row['road_id'].startswith(':')
+              and float(row['speed_mps']) > 0):
+            priority.add(at)
+
+    def front_position(row):
+        lane = row['lane_id']
+        pos = float(row['lane_position_m'])
+        line, length = lines[lane], lengths[lane]
+        if not 0 <= pos <= length or not line.interpolate(pos * line.length / length).distance(
+                Point(float(row['x']), float(row['y']))) <= .01:
+            raise ValueError('Fixture front position is not corroborated by the native lane')
+        return offsets[lane] + pos
+
+    def body_distance(front, point):
+        rear = front - car_length
+        pieces = []
+        for lane, line in lines.items():
+            offset, length = offsets[lane], lengths[lane]
+            low, high = max(0., rear - offset), min(length, front - offset)
+            if high > low:
+                part = substring(line, low * line.length / length, high * line.length / length)
+                pieces.extend(LineString([a, b]).buffer(car_width / 2, cap_style=2)
+                              for a, b in zip(part.coords, list(part.coords)[1:]) if a != b)
+                pieces.extend(Point(xy).buffer(car_width / 2) for xy in list(part.coords)[1:-1])
+                if high == length and front > offset + length:
+                    pieces.append(Point(part.coords[-1]).buffer(car_width / 2))
+        return min(piece.distance(point) for piece in pieces)
+
+    def walking_fixed(row, reference):
+        return (float(row['speed_mps']) == 0 and row['road_id'] == reference['road_id']
+                and row['lane_position_m'] == reference['lane_position_m'])
+
+    evidence = {}
+    for at in sorted(priority & cars.keys() & walks.keys()):
+        car, walker = cars[at], walks[at]
+        if (car['lane_id'] not in turn or float(car['speed_mps']) != 0
+                or walker['road_id'] != crossing.get('id') or float(walker['speed_mps']) != 0):
+            continue
+        front = front_position(car)
+        if front < min(exit_positions) or front - car_length > exit_position:
+            continue
+        evidence['blocked_at_sec'] = at
+        resume = next((time for time in sorted(walks) if time > at and not walking_fixed(walks[time], walker)), None)
+        if resume is None:
+            break
+        before = resume - step
+        if any(time not in walks for time in (at + offset * step
+               for offset in range(1, round((resume - at) / step) + 1))):
+            break
+        evidence['resumed_at_sec'] = resume
+        evidence['blocked_walker_position_m'] = float(walker['lane_position_m'])
+        if not all(t in cars and cars[t]['lane_id'] in turn | {outbound} for t in (before, resume)):
+            break
+        before_front, resume_front = front_position(cars[before]), front_position(cars[resume])
+        walker_point = Point(float(walks[resume]['x']), float(walks[resume]['y']))
+        evidence['rear_margin_before_resume_m'] = before_front - car_length - exit_position
+        evidence['body_to_walker_at_resume_m'] = body_distance(resume_front, walker_point)
+        evidence['walker_radius_m'] = walker_width / 2
+        first_after = next((walks[t] for t in sorted(walks)
+                            if t >= resume and walks[t]['road_id'] != crossing.get('id')), None)
+        evidence['left_crossing_after_resume'] = bool(first_after)
+        evidence['exit_road_id'] = first_after['road_id'] if first_after else ''
+        break
+    return evidence
+
+
+def audit_crossing_fixture(folder, manifest):
+    """Return auditable checks and their native evidence without launching SUMO."""
+    inputs = ROOT / manifest['input_directory']
+    with gzip.open(folder / 'actor_observations.csv.gz', 'rt', encoding='utf-8-sig', newline='') as stream:
+        proof = crossing_body_proof(ET.parse(inputs / 'bounded.net.xml').getroot(),
+                                    ET.parse(folder / 'types.rou.xml').getroot(),
+                                    csv.DictReader(stream), manifest['step_sec'])
+    checks = {
+        'blocked_on_crossing_during_priority_flow': 'blocked_at_sec' in proof,
+        'rear_past_crossing_previous_step': proof.get('rear_margin_before_resume_m', -math.inf) > 0,
+        'no_body_overlap_at_resume': proof.get('body_to_walker_at_resume_m', -math.inf) > proof.get('walker_radius_m', 0.),
+        'walker_left_crossing_after_wait': proof.get('left_crossing_after_resume', False),
+        'no_jammed_diagnostic': all('is jammed' not in (folder / name).read_text(encoding='utf-8')
+                                    for name in ('sumo.log', 'sumo_errors.log')),
+    }
+    return checks, proof
 
 
 def evaluate(case, directory, result):
@@ -489,7 +690,16 @@ def evaluate(case, directory, result):
                  'ambiguous_transitions', 'missing_vehicle_subscriptions', 'missing_person_subscriptions')),
               'sumo_error_zero': result['summary']['sumo_errors']['error_count'] == 0,
               'all_output_hashes': all(sha(directory / name) == expected for name, expected in result['output_sha256'].items())}
-    if case == 'walk_reroute':
+    crossing_proof = {}
+    if case == CROSSING_CASE:
+        crossing_checks, evidence = audit_crossing_fixture(directory, result)
+        checks.update(crossing_checks)
+        checks['person_accounting'] = (len(people) == len({p['person_id'] for p in people})
+                                       == json.loads((ROOT / result['input_directory'] / 'manifest.json').read_text(
+                                           encoding='utf-8'))['people']
+                                       and all(p['status'] == 'admitted' for p in people) and not requests)
+        crossing_proof['crossing_evidence'] = evidence
+    elif case == 'walk_reroute':
         checks['reroute_exercised'] = any(e['event'] == 'walk_reroute' for e in events)
         checks['admitted_after_reroute'] = outcomes == Counter(admitted=1)
     elif case == 'walk_reroute_limit':
@@ -703,7 +913,8 @@ def evaluate(case, directory, result):
                     and len(decisions) == 1 and decisions[0]['requested_remaining_route'] == []
                     and not any(e['event'] == 'private_reroute' for e in events))
     return {'case': case, 'status': 'PASS' if all(checks.values()) else 'FAIL', 'checks': checks,
-            'outcomes': dict(outcomes), 'request_states': dict(Counter(p['status'] for p in requests)),
+            **crossing_proof, 'outcomes': dict(outcomes),
+            'request_states': dict(Counter(p['status'] for p in requests)),
             'event_counts': dict(Counter(e['event'] for e in events)),
             'sumo_log_summary': result['summary']['sumo_errors'],
             'execution_manifest_sha256': sha(directory / 'manifest.json')}
@@ -726,10 +937,13 @@ def run_suite(run_id, selected_case=None):
                     else ('car_transition_calibration', 'car_transition_closure') if selected_case == 'car_transition_closure'
                     else ('pickup_internal_calibration', PARKED_REFERENCE_CASE, 'drt_parked_current_closure')
                     if selected_case == 'drt_parked_current_closure'
-                    else (selected_case,) if selected_case else CASES)
+                    else (selected_case,) if selected_case
+                    else CASES if params['registration_id'].startswith('choice_nopedjam_v7_') else CASES[:-1])
         for case in selected:
             if case not in CASES:
                 raise ValueError('Unknown fixture case')
+            if case == CROSSING_CASE and not params['registration_id'].startswith('choice_nopedjam_v7_'):
+                raise ValueError('The crossing fixture requires the v7 registration')
             child = run_id + '_c' + str(CASES.index(case) + 1).zfill(2)
             directory = prepare(case, child, params)
             result = run('fixture_' + case, child, purpose='fixture', fixture_directory=directory)

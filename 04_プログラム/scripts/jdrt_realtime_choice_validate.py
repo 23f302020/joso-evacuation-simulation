@@ -684,9 +684,12 @@ def verify_preflight_receipt(receipt, cfg):
             and storage['one_run_reserve_bytes'] > 0 and storage['writer_checks_pass'] is True
             and storage['free_bytes'] >= storage['one_run_reserve_bytes'])
         fixture = read(evidence['fixture_manifest'])
+        fixture_case_names = REQUIRED_FIXTURE_CASES
+        if squeeze_contract_present(cfg):
+            fixture_case_names += ('pedestrian_crossing_blocked_by_minor_left',)
         checks['complete_native_fixture_suite'] = (fixture['status'] == 'COMPLETED'
             and fixture['research_adoption_permitted'] is False
-            and [r['case'] for r in fixture['cases']] == list(REQUIRED_FIXTURE_CASES)
+            and [r['case'] for r in fixture['cases']] == list(fixture_case_names)
             and all(r['status'] == 'PASS' for r in fixture['cases'])
             and fixture['factory_sha256'] == file_sha(ROOT / '04_プログラム/scripts/jdrt_choice_fixtures.py'))
         validations = [read(path) for path in evidence['fixture_validations']]
@@ -724,8 +727,18 @@ def verify_preflight_receipt(receipt, cfg):
         checks['current_fixture_independent_PASS'] = (len(validations) == len(expected)
             and {v['run_id'] for v in validations} == expected
             and all(technical_proof(v, 'fixture') for v in validations))
+        if squeeze_contract_present(cfg):
+            crossing = [v['components']['native_fixture_boundaries'] for v in validations
+                        if fixture_cases.get(v['run_id']) == 'pedestrian_crossing_blocked_by_minor_left']
+            checks['current_crossing_independent_PASS'] = (
+                len(crossing) == 1 and crossing[0].get('applicable') is True
+                and bool(crossing[0].get('checks'))
+                and all(value is True for value in crossing[0]['checks'].values()))
         counter = read(evidence['counterexamples'])
+        squeeze_counterexamples = {'v7_jam_argument_changed', 'v7_jam_argument_missing', 'v7_jammed_warning'}
         checks['current_counterexamples_PASS'] = (counter['status'] == 'PASS'
+            and (not squeeze_contract_present(cfg)
+                 or squeeze_counterexamples <= {row.get('case') for row in counter['counterexamples']})
             and counter['suite'] == fixture['run_id'] and counter['historical_diagnostic'] is False
             and counter['primary_outputs_unchanged'] is True and bool(counter['counterexamples'])
             and all(row['pass'] is True for row in counter['counterexamples'])
@@ -814,6 +827,14 @@ def arrival_tail_distance(lanes, reverse, path, last, trip):
             'source_lane_position_m': position, 'arrival_lane': target, 'arrival_pos_m': endpoint}
 
 
+def internal_pedestrian_stop(road, speed, status, now, step, previous):
+    if not road.startswith(':') or speed != 0 or status != 'travelling_walk':
+        return None
+    if previous and previous['road_id'] == road and previous['last_sec'] + step == now:
+        return {**previous, 'last_sec': now, 'duration_sec': now - previous['first_sec'] + step}
+    return {'road_id': road, 'first_sec': now, 'last_sec': now, 'duration_sec': step}
+
+
 def audit_actor_stream(folder, manifest, cfg, events):
     """Single-pass actor cadence, membership, integral, route-index and VKT checks."""
     inputs = ROOT / manifest['input_directory']
@@ -880,6 +901,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
     counts, states = Counter(), Counter()
     integral, distance, empty = defaultdict(float), defaultdict(float), defaultdict(float)
     ever_valid = set()
+    v7_pedestrian_gate = squeeze_contract_present(manifest)
+    current_stops, longest_stops = {}, {}
     cursor, last_time, frame_actors, frame_members, actor_rows = 0, -1, set(), set(), 0
     for row in stream_rows(folder / 'actor_observations.csv.gz'):
         actor_rows += 1
@@ -938,6 +961,17 @@ def audit_actor_stream(folder, manifest, cfg, events):
             if (members != [actor] or person_states[actor] != row['status'] or row['status'] != 'travelling_walk' or state != 'onroad'
                     or not math.isfinite(speed) or not 0 <= speed <= maximum + 1e-6):
                 fail('actor_walk_integral_and_speed', [now, actor])
+            if v7_pedestrian_gate:
+                stop = internal_pedestrian_stop(edge, speed, row['status'], now, manifest['step_sec'],
+                                                current_stops.get(actor))
+                if stop is None:
+                    current_stops.pop(actor, None)
+                else:
+                    current_stops[actor] = stop
+                    if stop['duration_sec'] > longest_stops.get(actor, {}).get('duration_sec', 0):
+                        longest_stops[actor] = stop
+                    if now == manifest['end_sec']:
+                        fail('no_terminal_internal_pedestrian_stop', [actor, edge, now])
             integral[actor] += speed * manifest['step_sec']
             if previous and (actor, float(previous['time_sec'])) in reroute_events:
                 replans = reroute_events[(actor, float(previous['time_sec']))]
@@ -1043,8 +1077,14 @@ def audit_actor_stream(folder, manifest, cfg, events):
     names = ('actor_grid_completeness', 'actor_arrival_clock', 'actor_phase_unique_membership', 'actor_observation_state',
              'actor_walk_integral_and_speed', 'actor_vehicle_distances', 'actor_route_index',
              'actor_closed_external_edge', 'reroute_position_continuity', 'backend_vkt')
+    pedestrian_report = {}
+    if v7_pedestrian_gate:
+        names += ('no_terminal_internal_pedestrian_stop',)
+        ranked = sorted(longest_stops.items(), key=lambda item: (-item[1]['duration_sec'], item[0]))
+        pedestrian_report['longest_internal_pedestrian_stops'] = [
+            {'actor_id': actor, **stop} for actor, stop in ranked[:10]]
     return {'status': 'PASS' if not errors else 'INVALID', 'checks': {k: not errors[k] for k in names},
-            'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
+            **pedestrian_report, 'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
             'actor_count': len(counts), 'vkt': vkt, 'removal_observations': removal_observations,
             'native_braking_observations': dict(braking_observations),
             'core_adoption_permitted': False}
@@ -1812,6 +1852,12 @@ def audit_fixture_timing(folder, manifest, cfg, events):
     inputs = ROOT / manifest['input_directory']
     source = json.loads((inputs / 'manifest.json').read_text(encoding='utf-8'))
     case = source['fixture_case']
+    if case == 'pedestrian_crossing_blocked_by_minor_left':
+        from scripts.jdrt_choice_fixtures import audit_crossing_fixture
+        checks, proof = audit_crossing_fixture(folder, manifest)
+        return {'status': 'PASS' if all(checks.values()) else 'INVALID',
+                'applicable': True, 'checks': checks, 'crossing_evidence': proof,
+                'core_adoption_permitted': False}
     if case == 'delivery_past_closure':
         return audit_past_closure_delivery(folder, manifest, cfg, events, inputs)
     if case.startswith('car_transition_'):
@@ -1993,6 +2039,39 @@ def native_braking_consistency(line, frames, step_sec, properties, numerical_eps
 
 
 
+SQUEEZE_OPTIONS = {
+    '--pedestrian.striping.jamtime': 'pedestrian_striping_jamtime_sec',
+    '--pedestrian.striping.jamtime.crossing': 'pedestrian_striping_jamtime_crossing_sec',
+}
+
+
+def squeeze_contract_present(manifest):
+    contract = manifest.get('native_diagnostic_observation_contract', {})
+    return (manifest.get('registration_id', '').startswith('choice_nopedjam_v7_')
+            or any(key in contract for key in ('pedestrian_squeeze', *SQUEEZE_OPTIONS.values())))
+
+
+def pedestrian_squeeze_disabled_args(manifest):
+    try:
+        contract = manifest['native_diagnostic_observation_contract']
+        if contract['pedestrian_squeeze'] != 'disabled_jamtime_and_crossing_nonpositive_jammed_warning_unclassified':
+            return False
+        command = manifest['owned_native_process']['popen_args']
+        if (not isinstance(command, list) or len(command) % 2 != 1
+                or any(not isinstance(item, str) for item in command)):
+            return False
+        pairs = list(zip(command[1::2], command[2::2]))
+        for option, key in SQUEEZE_OPTIONS.items():
+            values = [value for name, value in pairs if name == option]
+            fixed = contract[key]
+            if (type(fixed) not in (int, float) or not -math.inf < fixed <= 0
+                    or len(values) != 1 or float(values[0]) != fixed):
+                return False
+        return True
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def native_braking_settings(manifest):
     """Bind native warning semantics to the supported source and compiled bundle."""
     try:
@@ -2013,6 +2092,10 @@ def native_braking_settings(manifest):
                     '--time-to-teleport', '--collision.action', '--step-method.ballistic',
                     '--emergencydecel.warning-threshold', '--no-step-log', '--duration-log.disable',
                     '--error-log', '--log', '--tripinfo-output', '--tripinfo-output.write-unfinished', '--remote-port'}
+        if squeeze_contract_present(manifest):
+            if not pedestrian_squeeze_disabled_args(manifest):
+                return None
+            expected.update(SQUEEZE_OPTIONS)
         if len(pairs) != len(expected) or {k for k, v in pairs} != expected:
             return None
         options = dict(pairs)
@@ -2193,6 +2276,10 @@ def audit_native_logs(folder, manifest, events, actor_report, movement_report=No
                   'bytes': (folder / 'sumo_errors.log').stat().st_size, 'warning_count': len(warnings),
                   'error_count': len(errors), 'handled_route_rejection_count': 0,
                   'unhandled_error_count': len(errors), 'collision_teleport_count': 0, 'gridlock_teleport_count': 0}}
+    if squeeze_contract_present(manifest):
+        checks['pedestrian_squeeze_disabled_args'] = pedestrian_squeeze_disabled_args(manifest)
+        with (folder / 'sumo.log').open(encoding='utf-8') as stream:
+            checks['no_jammed_in_sumo_log'] = not any('is jammed' in line for line in stream)
     return {'status': 'PASS' if all(checks.values()) else 'INVALID', 'checks': checks,
             'classified_warnings': classified, 'unknown': unclassified, 'errors': errors,
             'core_adoption_permitted': False}

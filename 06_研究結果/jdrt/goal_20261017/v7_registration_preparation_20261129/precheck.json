@@ -1,0 +1,121 @@
+{
+  "prepared_at_jst": "2026-11-29T15:40:43+09:00",
+  "state": "PREPARED_FOR_REGISTRATION_NOT_ACTIVATED",
+  "registration_id_candidate": "choice_nopedjam_v7_20261129",
+  "v6_active_config_sha256": "99bf3c235a34a4a0b1a28affa71b588d249e0eb0a78169f2be4026f84082e9c3",
+  "v7_candidate_config_sha256": "9a5f0ed5bd6950264d915464f057463fd43c50e714f14c496d6f81b06d76f766",
+  "v6_registration_receipt": {
+    "path": "06_研究結果/jdrt/goal_20261017/C2_v6_registration_20261121/application01/registration_receipt.json",
+    "sha256": "0d901b8987ee01668b106782513a15c315370aeff48357f5b3c7362f64dc3ec8"
+  },
+  "v6_reference_commit": "8da96b52c9544f1b914aa293519a67c0fefd74e4",
+  "v6_frozen_archive": {
+    "name": "v6_frozen_sources.zip",
+    "sha256": "74314bf1ffe537a8a48c8ca2fcdf68b7a04852f80ec0d89982e5e7dc173ea48c",
+    "contents_sha256": {
+      "04_プログラム/config/jdrt_realtime_choice_v1.json": "99bf3c235a34a4a0b1a28affa71b588d249e0eb0a78169f2be4026f84082e9c3",
+      "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_停車中除去分類_技術再登録_v6.md": "c31ff2443c96afa3faa19bbae7fe5586b012311785b92f00ec5d5c7b6bc30ec9",
+      "04_プログラム/scripts/jdrt_realtime_choice.py": "fdbcd93cac620dd60d824cbbbe6019991e6bcd9f5d84e97205f29c89bbbf1fb5",
+      "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+      "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "50c61fedb6b908b441f13cc66f3563bda4ddffd749b8f9a5e3258074efd0b9e8",
+      "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+      ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+    },
+    "common5_archive_reconstruction": {
+      "04_プログラム/scripts/jdrt_realtime_choice.py": "git_blob_with_registered_CRLF",
+      "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "git_blob",
+      "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "git_blob_with_registered_CRLF",
+      "04_プログラム/scripts/jdrt_choice_policy.py": "git_blob",
+      ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "git_blob"
+    }
+  },
+  "v7_common_implementation_sha256": {
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+  },
+  "unchanged_research_document_sha256": {
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_PreAnalysisPlan_v1.md": "4cc394eda12be958e0e3db14c668128c428ad7ab64ee3788446e32616ab5f852",
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_ParameterRegistry_v1.md": "61378ac17bb8a2fea00fdc812d97f432053329cf7c727e4302c379f9b86b51e9",
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_状態遷移仕様_v1.md": "55fe4ac4b1ad7456f9b586801fa2527b6bfef67a130ab34a3d3200c8892dde81",
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_位置・観測整合_事前登録追補_v1.md": "edcc11835d3fe8ee4a108854b136e267870af771eb86d8a08781db6fe2882756"
+  },
+  "registration_review_file_sha256": {
+    "04_プログラム/scripts/jdrt_choice_fixtures.py": "6fe022850ace1acadd2d580cee125831c2c8781edcfab28151d676f0968807c6",
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/tests/test_jdrt_choice_validate.py": "69dc924af1ee958c4d369585dd1f1d0843488290e673bc6834f52ecc1a38c9a3",
+    "06_研究結果/jdrt/goal_20261017/G4_正式検証器_表会計候補試験.py": "037683fc5d876eb9c532e6dc8a5cc68cbad8d375ddc2dd002e3a803525f93fb3",
+    "06_研究結果/jdrt/goal_20261017/G4_統合fixture独立監査.py": "6206c9c311a2f30adc4bd3ac7d07b695ae8c0de0f221c8e4757859b8536a0e2d",
+    "04_プログラム/config/jdrt_realtime_choice_v7_candidate.json": "9a5f0ed5bd6950264d915464f057463fd43c50e714f14c496d6f81b06d76f766",
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_歩行者強制通過無効_技術再登録_v7.md": "ec0c146e9687da5e10b80c3b43f74bedf74b2972946970a38f4ba04268dcd2f9",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_full実験記録.md": "8255191c79440802810dce81b5e5ea0594d2359d27935abeb59c088a0c8ba555",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_セル検証台帳.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "05_タスク管理/jdrt/parent_settings_v7.json": "86fa623e604c69437a18eb04cb65617557ad9c29953b3e576fcf3a529a26fcdc"
+  },
+  "active_config_target": "04_プログラム/config/jdrt_realtime_choice_v1.json",
+  "config_keys_with_changed_values": [
+    "amendments",
+    "native_diagnostic_observation_contract",
+    "native_observation_addendum",
+    "record_files",
+    "registration_id",
+    "workspace"
+  ],
+  "protected_records_readonly_sha256": {
+    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_full実験記録.md": "0e33e1e16b64a3127e7b691c0f62ea8ba4a227617bd53667a6c7a9ca37a94c6e",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_詳細タスク.md": "e1a90f3432b6045f266f8eb9213a0a125af1a3afde36f37642692777d12aa280",
+    "context.md": "10ab23b38eefe139a0aecf66cb76fd0e94f95147105d61b52da35ea21610de2b",
+    "00_全体整理/決定ログ.md": "9e33c5d89d7dfbac0fe5ccb2c265493454fea52963f837247e4e93ff405c5ad1",
+    "00_全体整理/現状把握_静的・動的シミュレーション整理.md": "b7cc711dc12c6ba7134037dc4b40fda6a3a229d72b627a33da7b5343b18cb1bf",
+    "00_全体整理/現状把握_静的・動的シミュレーション整理.html": "db4ebd6d836ceea5e7d6d1edb7597b37fecbbca0a22e7cd0dbdf728c64a02328",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_セル検証台帳.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "06_研究結果/jdrt/goal_20261017/operations.jsonl": "eff206000ddf14f6eac3e2ec1220a5fafa9c21cbb5c6e172fd75e35e7d7ed861"
+  },
+  "checks": {
+    "v6_config_matches_applied_receipt_and_v7_amendment": true,
+    "same_config_keys_only_six_values_change": true,
+    "technical_not_ready_status_preserved": true,
+    "same_70_cells_and_order": true,
+    "older_entries_preserved_and_scientific_conditions_unchanged": true,
+    "registered_native_settings": true,
+    "v6_technical_document_sha": true,
+    "only_two_of_common_five_change_from_v6_receipt": true,
+    "common_implementation_checkout_bytes_stable": true,
+    "four_research_document_sha_match_v6_receipt": true,
+    "new_workspace_unused": true,
+    "new_record_and_ledger_are_initial": true,
+    "c32_at_end": true,
+    "approved_parent_checkpoints": true,
+    "activation_group_has_no_protected_or_prestaged_files": true
+  },
+  "offline_tests": {
+    "modules": [
+      "skill",
+      "validate",
+      "runtime",
+      "policy",
+      "toolchain"
+    ],
+    "passed": 143,
+    "subtests_passed": 117,
+    "simulation_binaries_allowed": false
+  },
+  "v6_primary_inputs_local": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_parkedabort_v6/inputs/registered01/manifest.json",
+    "present": false
+  },
+  "independent_native_checks": "PENDING_REAL_SUMO_C32_AND_READY",
+  "school_pending": [
+    "bind prior v6 input manifest and compare physical artifact SHAs",
+    "confirm reason texts before reject and ack",
+    "verify v7 monitor patterns and record writer ownership"
+  ],
+  "registration_pending": [
+    "confirm actual registration date and final hashes",
+    "activate registered metadata and commit scoped files"
+  ],
+  "native_simulations_started": 0
+}

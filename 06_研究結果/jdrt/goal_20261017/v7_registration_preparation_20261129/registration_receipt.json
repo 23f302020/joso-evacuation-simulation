@@ -1,0 +1,68 @@
+{
+  "registered_at_jst": "2026-11-29T15:45:08+09:00",
+  "state": "APPLIED_METADATA_ONLY_NOT_READY",
+  "registration_id": "choice_nopedjam_v7_20261129",
+  "user_instruction": "準備した内容でv7の正式登録を適用して。シミュレーションはまだ実行しないで。",
+  "previous_registration_id": "choice_parked_abort_v6_20261121",
+  "precheck_sha256": "7b6e8272f973d81526738c4bb5e530f93b7a7a8d3fd19dac192e4abf98bf237f",
+  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_nopedjam_v7",
+  "technical_ready": false,
+  "registered_cells": 70,
+  "accepted_cells": 0,
+  "simulation_runs_started": 0,
+  "written_sha256": {
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_歩行者強制通過無効_技術再登録_v7.md": {
+      "before": "ec0c146e9687da5e10b80c3b43f74bedf74b2972946970a38f4ba04268dcd2f9",
+      "after": "22c6882962fda12d97ba6b7cf53ed9539ef7ed2d8c0b82a002db69fd95c9091b"
+    },
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_full実験記録.md": {
+      "before": "8255191c79440802810dce81b5e5ea0594d2359d27935abeb59c088a0c8ba555",
+      "after": "84ec04f899ec6a8035d2af2c317de4bb0813bddfc948b1dc81e97aa90bcb0636"
+    },
+    "04_プログラム/config/jdrt_realtime_choice_v1.json": {
+      "before": "99bf3c235a34a4a0b1a28affa71b588d249e0eb0a78169f2be4026f84082e9c3",
+      "after": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882"
+    }
+  },
+  "empty_ledger_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "common_implementation_sha256": {
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+  },
+  "protected_records_sha256": {
+    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_full実験記録.md": "0e33e1e16b64a3127e7b691c0f62ea8ba4a227617bd53667a6c7a9ca37a94c6e",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_詳細タスク.md": "e1a90f3432b6045f266f8eb9213a0a125af1a3afde36f37642692777d12aa280",
+    "context.md": "10ab23b38eefe139a0aecf66cb76fd0e94f95147105d61b52da35ea21610de2b",
+    "00_全体整理/決定ログ.md": "9e33c5d89d7dfbac0fe5ccb2c265493454fea52963f837247e4e93ff405c5ad1",
+    "00_全体整理/現状把握_静的・動的シミュレーション整理.md": "b7cc711dc12c6ba7134037dc4b40fda6a3a229d72b627a33da7b5343b18cb1bf",
+    "00_全体整理/現状把握_静的・動的シミュレーション整理.html": "db4ebd6d836ceea5e7d6d1edb7597b37fecbbca0a22e7cd0dbdf728c64a02328",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_セル検証台帳.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "06_研究結果/jdrt/goal_20261017/operations.jsonl": "eff206000ddf14f6eac3e2ec1220a5fafa9c21cbb5c6e172fd75e35e7d7ed861"
+  },
+  "v6_archive_sha256": "74314bf1ffe537a8a48c8ca2fcdf68b7a04852f80ec0d89982e5e7dc173ea48c",
+  "registration_commit_paths": [
+    "03_研究設計文書/jdrt/常総市JDRT_受付代替行動_歩行者強制通過無効_技術再登録_v7.md",
+    "04_プログラム/config/jdrt_realtime_choice_v1.json",
+    "04_プログラム/config/jdrt_realtime_choice_v7_candidate.json",
+    "04_プログラム/scripts/jdrt_choice_fixtures.py",
+    "04_プログラム/scripts/jdrt_realtime_choice.py",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py",
+    "04_プログラム/tests/test_jdrt_choice_validate.py",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_full実験記録.md",
+    "05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_セル検証台帳.jsonl",
+    "05_タスク管理/jdrt/parent_settings_v7.json",
+    "06_研究結果/jdrt/goal_20261017/G4_正式検証器_表会計候補試験.py",
+    "06_研究結果/jdrt/goal_20261017/G4_統合fixture独立監査.py",
+    "06_研究結果/jdrt/goal_20261017/v7_registration_preparation_20261129/README.md",
+    "06_研究結果/jdrt/goal_20261017/v7_registration_preparation_20261129/precheck.json",
+    "06_研究結果/jdrt/goal_20261017/v7_registration_preparation_20261129/registration_receipt.json",
+    "06_研究結果/jdrt/goal_20261017/v7_registration_preparation_20261129/v6_frozen_sources.zip"
+  ],
+  "active_config_checkout_sha256": {
+    "LF_registered_and_git_blob": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882",
+    "CRLF_expected_if_school_checkout_converts_line_endings": "99e4907c37487fc2d14149feadf8d219425f7ef9bf3ef2f517bcbcb3dcc48711"
+  }
+}
