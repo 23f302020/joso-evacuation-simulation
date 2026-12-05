@@ -1,0 +1,281 @@
+{
+  "municipality_code": "08211",
+  "seeds": [
+    23423,
+    42,
+    1,
+    7,
+    101
+  ],
+  "simulation": {
+    "start_jst": "2015-09-10T12:50:00+09:00",
+    "duration_sec": 21600,
+    "step_sec": 0.5,
+    "controller_sec": 1,
+    "dispatch_sec": 60,
+    "snapshot_sec": 60,
+    "stop_speed_mps": 0.1
+  },
+  "hazard": {
+    "sample_spacing_m": 5,
+    "vehicle_depth_m": 0.5,
+    "pedestrian_depth_m": 0.1,
+    "reopen": false,
+    "unverified_structure_policy": "exclude_edges_keep_people"
+  },
+  "operation": {
+    "fleet_count": 4,
+    "passenger_capacity": 3,
+    "boarding_sec": 300,
+    "alighting_sec": 300,
+    "margin_sec": 300,
+    "reference_depot_shelter": "shelter_3",
+    "pooling": false,
+    "vehicle_length_m": 4.5,
+    "min_gap_m": 2.5,
+    "private_occupancy": "registered_vehicle_crew_preserve_all"
+  },
+  "evaluation": {
+    "primary_type": "type4",
+    "primary_status": "admitted",
+    "boundary_exit_in_primary": false,
+    "finite_facility_capacity": true,
+    "same_tick_order": "person_id",
+    "primary_denominator": "all_in_domain_type4",
+    "primary_horizon_inclusive": true
+  },
+  "dispatch_weights": {
+    "waiting": 1,
+    "vulnerability": 1,
+    "pickup": 1,
+    "flood": 1
+  },
+  "population": {
+    "ownership_reference": "non_car_15pct",
+    "ready_interval_sec": [
+      0,
+      7200
+    ],
+    "walk_mps": {
+      "type3": 1.0,
+      "type4": 0.58
+    },
+    "walk_limit_m": 3000,
+    "snap_limit_m": 300
+  },
+  "destination_policies": [
+    "fixed_reference",
+    "facility_first"
+  ],
+  "demand_levels": {
+    "u05": {
+      "fraction": 0.05,
+      "basis": "hypothetical_low_load_one_order_below_registered_50_percent"
+    },
+    "u50": {
+      "fraction": 0.5,
+      "basis": "hypothetical_high_load_inherited_stress"
+    }
+  },
+  "scenarios": [
+    "R0",
+    "R1",
+    "R2P900",
+    "R2P0"
+  ],
+  "forecast": {
+    "R0": null,
+    "R1": null,
+    "R2P900": {
+      "scheduled_time_error_sec": 900
+    },
+    "R2P0": {
+      "scheduled_time_error_sec": 0,
+      "diagnostic_only": true
+    }
+  },
+  "request_policy": {
+    "intent_is_not_acceptance": true,
+    "max_unboarded_wait_sec": 900,
+    "deadline_anchor": "ready_sec",
+    "boarding_start_strictly_before_deadline": true,
+    "cancel_at_deadline_before_boarding": true,
+    "fallback": "walk_once_same_origin_same_terminal_current_graph",
+    "retry_requests": false,
+    "fallback_after_boarding_started": false,
+    "communication_delay_sec": 0,
+    "waiting_origin_hazard": "record_overlap_no_casualty_inference",
+    "pickup_estimate_before_deadline": true,
+    "completion_estimate_at_most_horizon": true,
+    "cancel_vehicle": "physical_wait_at_current_safe_external_no_reset"
+  },
+  "destination_selection": {
+    "fixed_reference": "registered_corrected_D0_legacy_car_first_then_walk",
+    "facility_first_priority": [
+      [
+        "facility",
+        "passenger"
+      ],
+      [
+        "facility",
+        "pedestrian"
+      ],
+      [
+        "boundary_exit",
+        "passenger"
+      ],
+      [
+        "boundary_exit",
+        "pedestrian"
+      ]
+    ],
+    "information": "initial_current_closures_only",
+    "distance_weight": "length",
+    "tie_break": [
+      "terminal_id",
+      "lexicographic_edge_id_path"
+    ],
+    "fixed_for_all_scenarios_seeds_and_demands": true,
+    "dynamic_reassignment": false,
+    "use_future_or_capacity_in_selection": false,
+    "distance_arithmetic": "Decimal(str(length)); retain exact decimal and display float",
+    "facility_first_path_length": "registered_positioned_static_estimate"
+  },
+  "forecast_gate": {
+    "required_components": [
+      "pickup_sec",
+      "boarding_sec",
+      "delivery_sec",
+      "alighting_sec",
+      "margin_sec"
+    ],
+    "strict_less_than_forecast_remaining": true,
+    "flood_priority_weight": 1,
+    "interpretation": "gate_and_urgency_package_not_gate_only"
+  },
+  "analysis": {
+    "no_direction_before_all_registered_cells": true,
+    "primary_contrasts": [
+      "R1-R0",
+      "R2P900-R1"
+    ],
+    "diagnostic_contrasts": [
+      "facility_first-fixed_reference",
+      "u50-u05",
+      "difference_in_differences"
+    ],
+    "summaries": [
+      "all_seed_values",
+      "mean",
+      "min",
+      "max"
+    ],
+    "population_inference": false,
+    "unadmitted_time_integral": "sum(min(admitted_sec,H); H if never admitted)/(H*N_type4)",
+    "forecast_diagnostic_contrasts": [
+      "R2P0-R1",
+      "R2P900-R2P0"
+    ]
+  },
+  "position_contract": {
+    "name": "reference_projection_shared_placement_v1",
+    "minimum_front_pos_m": 7.0,
+    "end_buffer_m": 1.0,
+    "car_lane": "first_passenger_permitted",
+    "pedestrian_lane": "unique_pedestrian_permitted",
+    "pedestrian_projection": "nearest_to_common_car_point",
+    "private_depart_lane": "best_equal_lane_lengths_required",
+    "virtual_origin_access": "reported_not_simulated_all_modes",
+    "boundary_exit": "downstream_control_L_minus_buffer",
+    "same_edge_backward_car": "forward_cycle_or_no_route",
+    "all_source_ids_and_edges_preserved": true
+  },
+  "traffic_observation_contract": {
+    "parking_bit": 2,
+    "preserve_raw_associated_observations": true,
+    "dispatch_uses_onroad_only": true,
+    "empty_onroad_uses_free_flow": true,
+    "unexplained_invalid_position": "missing_gate",
+    "per_step_actor_observations": true
+  },
+  "walking_distance_contract": {
+    "limit_field": "population.walk_limit_m",
+    "planned_length": "SUMO_stage_with_depart_and_arrival_positions",
+    "reroute_passed": "previous_plan_minus_same_path_remaining_at_current_position",
+    "budget_spent": "max_model_passed_and_speed_integral",
+    "conservative_pre_step_budget": true,
+    "personinfo_sum_is_not_travelled_distance": true
+  },
+  "native_diagnostic_observation_contract": {
+    "raw_vehicle_emergency_deceleration_required": true,
+    "motion_integrator": "semi_implicit_euler_explicit_same_as_prior_native_default",
+    "emergency_warning_threshold": 1.0,
+    "generic_emergency_braking_classification": "same_actor_three_raw_frames_source_equation_within_observed_emergency_limit",
+    "unknown_or_missing_evidence": "INVALID_preserve_stop",
+    "native_emergency_stop": "not_newly_accepted",
+    "no_original_core_readoption": true,
+    "parked_drt_abort_stop_on_current_closure": "abort_only_with_parked_stop_bit_same_time_closure_applied_initial_or_current_closed",
+    "pedestrian_striping_jamtime_sec": -1,
+    "pedestrian_striping_jamtime_crossing_sec": -1,
+    "pedestrian_squeeze": "disabled_jamtime_and_crossing_nonpositive_jammed_warning_unclassified"
+  },
+  "protocol": "realtime_choice_corrected_v1",
+  "series_id": "joso_jdrt_corrected_dynamic_v1",
+  "registration_id": "joso_jdrt_corrected_dynamic_v1",
+  "status": "PREPARED_PENDING_TECHNICAL_VALIDATION",
+  "technical_ready": false,
+  "simulation_authorized": false,
+  "input_contract": "corrected_dynamic_input_v1",
+  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1",
+  "input_directory": "inputs/registered01",
+  "static_registration": {
+    "ledger": "06_研究結果/jdrt/JDRT_正規座標別系列_静的入力台帳.jsonl",
+    "dataset_id": "joso_jdrt_corrected_static_20261129_v1",
+    "manifest": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_corrected_coordinates_static_build02/manifest.json",
+      "sha256": "ae601e7e6209a4640552c2c9e715ad5c8124b8bf96259b3f228ad8d118063a9e"
+    }
+  },
+  "pap": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v1.md",
+  "registry_document": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v1.md",
+  "cell_file": "04_プログラム/config/jdrt_realtime_choice_corrected_v1_cells.json",
+  "record_directory": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1",
+  "baseline_reuse": {
+    "across_demand_within_destination_and_seed": true,
+    "across_series": false
+  },
+  "execution": {
+    "timing_contract": "pre_step_end_v1",
+    "max_control_lead_sec": 0.5,
+    "initial_closure_call_sec": 0,
+    "strict_closed_entry_inclusive": true,
+    "common_implementation_required": true,
+    "legacy_cli_may_start": false,
+    "reference_registration_id": "choice_nopedjam_v7_20261129",
+    "reference_config": {
+      "commit": "eb813942a9b64448d9c49280af610e4d9c65f821",
+      "git_path": "04_プログラム/config/jdrt_realtime_choice_v1.json",
+      "sha256": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882"
+    },
+    "offline_geometry_tools": "04_プログラム/output/sumo/toolchains/native_lat_si29a/tools"
+  },
+  "acceptance_gates": {
+    "unhandled_errors": 0,
+    "teleports": 0,
+    "collisions": 0,
+    "accounting_difference": 0,
+    "missing_snapshots": 0,
+    "gridlocks": 0,
+    "closed_entry": 0,
+    "ambiguous_transition": 0,
+    "duplicate_active_mode": 0,
+    "invalid_state_transition": 0,
+    "request_orphan": 0,
+    "input_independent_validation": "PASS",
+    "all_14_setting_smoke": "PASS",
+    "actual_sumo_cancellation_timing": "PASS",
+    "one_common_implementation_sha_set": true,
+    "new_series_runtime_binding": "PASS",
+    "v7_equivalent_pedestrian_contract": "PASS"
+  }
+}

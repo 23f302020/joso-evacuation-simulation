@@ -1,0 +1,33 @@
+{
+  "status": "AUTHORIZED",
+  "registration_id": "joso_jdrt_corrected_dynamic_v1",
+  "formal_registration_sha256": "9a030e3666db2cdc5520f5669f7f8dee91d38d31f2fc21307b108f54c5326cd1",
+  "implementation_sha256": {
+    "04_プログラム/scripts/jdrt_corrected_runtime.py": "e3ffb1c7c1ea4000dc20815612966a31177d1b1b18afd17d2a5b8038b5ed455b",
+    "04_プログラム/scripts/jdrt_corrected_executor.py": "a9ab5550f7880c0833b0fedfef778aff70c765de534644f9fe1a440a34c557fd",
+    "04_プログラム/scripts/jdrt_corrected_run_validate.py": "e25c2d19ebfa03710f21df226b67a335593845779daf29f1949d3f2946b407e3",
+    "04_プログラム/scripts/jdrt_corrected_ops.py": "46b47f740b4c27976e718cea4dd9b84cb457d0892cc9455d7c1f9b75736fe8ff",
+    "04_プログラム/scripts/jdrt_corrected_dynamic_inputs.py": "3cd9f047be7448a88b82601d5c799759c14908f1d85203937a3b735bcc59eacb",
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    "04_プログラム/scripts/jdrt_choice_toolchain.py": "97cd450b34d1804ecc3c7ca4b894d5125cebf00bca8ae8662dc326a5756b24f2",
+    "04_プログラム/scripts/jdrt_choice_fixtures.py": "6fe022850ace1acadd2d580cee125831c2c8781edcfab28151d676f0968807c6",
+    "04_プログラム/scripts/jdrt/full_run.py": "e269988275e078d1247b7013648b7a55e3701b5cbe7e7a52fb48d191489c3842",
+    "04_プログラム/scripts/jdrt_corrected_fixtures.py": "5c6b36fb29882caf5429a24346bde681ab0833d30282a7b5a2f2ef9c0418b1fe",
+    "04_プログラム/scripts/jdrt_corrected_counterexamples.py": "1e5bdd0f298372a0956cc47c20434303a91ebb415beeac6a9b706cfe1ab16eaa",
+    "04_プログラム/scripts/jdrt_corrected_technical.py": "f2a32d583a4feff632bd674c12bcbb96a2e935f870d63084efcda113758929bc",
+    "06_研究結果/jdrt/goal_20261017/G4_正式検証器_表会計候補試験.py": "037683fc5d876eb9c532e6dc8a5cc68cbad8d375ddc2dd002e3a803525f93fb3",
+    ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+  },
+  "input_manifest_sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d",
+  "parameter_sha256": "c476da06638fe20d158c4b210d9ebdac42316b6e0b07fcdaf22363b6c10a8415",
+  "technical_enabled": true,
+  "core_enabled": false,
+  "toolchain_manifest": "C:\\Users\\Ko_rr\\Documents\\Codex\\研究室\\4年次本研究\\04_プログラム\\output\\sumo\\toolchains\\native_lat_si29a\\toolchain.json",
+  "toolchain_manifest_sha256": "9441822d02fe1a068ade0d24aade92ba4228e13d53a3c12edb229cdc80607669",
+  "approved_at_jst": "2026-11-30T07:36:59.981360+09:00",
+  "approval_instruction": "じゃあ、正規座標版の技術試験だけ実行して。fixture32件とsmoke14条件を検証し、問題がなければREADY判定まで進めて。v7の設定・入力は変更せず、70セルの本実験はまだ実行しないで。",
+  "revision_reason": "Fix fixture parameter-reference variable shadowing; prior attempt preserved"
+}

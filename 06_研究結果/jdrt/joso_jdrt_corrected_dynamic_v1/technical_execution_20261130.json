@@ -1,0 +1,50 @@
+{
+  "status": "NOT_READY",
+  "reason": "Registered c32 blocked-crossing scene was not produced in native fixture",
+  "fixture_passed_previous_revision": 31,
+  "fixture_required": 32,
+  "smoke_runs": 0,
+  "smoke_conditions": 14,
+  "core_runs": 0,
+  "technical_ready": false,
+  "first_attempt": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/ctech261130a/manifest.json",
+    "sha256": "d09bda0150128ef846a63a9a3da8fec8044fee896a14ca125a55304d7a80ac65"
+  },
+  "previous_fixture_suite": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/ctech261130b/manifest.json",
+    "sha256": "0b5315cc7ebed6c3874b62f35e1fabe01e14dcdde72d1023149c5761d2339397"
+  },
+  "standalone_case_manifest": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/execution/manifest.json",
+    "sha256": "2f0951425aa0a35ae7b1df76770a3406b76f4405a893a18a4fdb0130d79fb354"
+  },
+  "standalone_case_evaluation": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/case_validation.json",
+    "sha256": "6d8dbb8b8393bda36775de92aeaf919ff917052d3ee2caf283860b3346ab3f8d"
+  },
+  "standalone_independent_validation": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261130c32a_20261130T075149450494.json",
+    "sha256": "c7f94a930d1c3f70f736b57486ef3f910af551dc064269e7670446c29557ccf7"
+  },
+  "actor_observations": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/execution/actor_observations.csv.gz",
+    "sha256": "1609fefdaf4abe488dde3c828c34c3887b078a2e31b23f72bf0086fa48e60a0d"
+  },
+  "walker_stop_on_crossing_sec": [
+    40.5,
+    41.0
+  ],
+  "blocker_stop_on_internal_lane_sec": [
+    39.0
+  ],
+  "simultaneous_stops": [],
+  "failed_fixture_checks": [
+    "blocked_on_crossing_during_priority_flow",
+    "rear_past_crossing_previous_step",
+    "no_body_overlap_at_resume",
+    "walker_left_crossing_after_wait"
+  ],
+  "core_enabled": false,
+  "v7_config_sha256": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882"
+}

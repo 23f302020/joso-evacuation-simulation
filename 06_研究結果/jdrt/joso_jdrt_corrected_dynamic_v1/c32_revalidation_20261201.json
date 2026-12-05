@@ -1,0 +1,638 @@
+{
+  "status": "C32_ONLY_PASS",
+  "technical_ready": false,
+  "smoke_runs": 0,
+  "core_runs": 0,
+  "fixture_validation_changed": false,
+  "other_31_fixture_geometry_sha_match": true,
+  "previous_authorization_hash_does_not_enable_new_revision": true,
+  "final_trial": {
+    "run_id": "diag261201c32k",
+    "case_status": "PASS",
+    "validation_status": "PASS",
+    "internal_wait_m": 8.0,
+    "crossing_edges": "n_in n_out",
+    "crossing_width_m": 4.0,
+    "walker_ready_sec": 4,
+    "car_length_m": 3.75,
+    "simultaneous_stops_sec": [
+      17.5,
+      18.0,
+      18.5,
+      19.0,
+      19.5,
+      20.0,
+      20.5,
+      21.0,
+      21.5,
+      22.0,
+      22.5,
+      23.0,
+      23.5,
+      24.0,
+      24.5,
+      25.0,
+      25.5,
+      26.0,
+      26.5,
+      27.0,
+      27.5,
+      28.0,
+      28.5,
+      29.0,
+      29.5,
+      30.0,
+      30.5,
+      31.0,
+      31.5,
+      32.0,
+      32.5,
+      33.0,
+      33.5,
+      34.0,
+      34.5,
+      35.0,
+      35.5,
+      36.0,
+      36.5,
+      37.0,
+      37.5,
+      38.0
+    ],
+    "vehicle_internal_stop_count": 50,
+    "pedestrian_crossing_stop_count": 46,
+    "crossing_evidence": {
+      "blocked_at_sec": 17.5,
+      "resumed_at_sec": 40.5,
+      "blocked_walker_position_m": 5.3744564778888595,
+      "rear_margin_before_resume_m": 0.05262406798387076,
+      "body_to_walker_at_resume_m": 4.624138083746728,
+      "walker_radius_m": 0.239,
+      "left_crossing_after_resume": true,
+      "exit_road_id": ":J_w0"
+    },
+    "failed_checks": [],
+    "case_proof": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/case_validation.json",
+      "sha256": "a3151200dda5c709013c7d2a70e5848769ad7f5cbd3b22e8ca149cef199b1a28"
+    },
+    "validation_proof": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32k_20261201T083853769448.json",
+      "sha256": "53ea620ccb59361b58f84f250909b59b3d95b7d8f2c686ed49acddcea86c5046"
+    },
+    "observations": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/execution/actor_observations.csv.gz",
+      "sha256": "b3f9d920c86743e682db8dab6db4f8f04c6f517ce8bbd1188e50a83e597c15fc"
+    },
+    "fixture_inputs": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/fixture_inputs/manifest.json",
+      "sha256": "220835f2a70c10282747c7d5ae38719ded06ff92b0fee2f9d89299ca70747088"
+    }
+  },
+  "trials": [
+    {
+      "run_id": "diag261130c32a",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": null,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 14,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 1,
+      "pedestrian_crossing_stop_count": 2,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/case_validation.json",
+        "sha256": "6d8dbb8b8393bda36775de92aeaf919ff917052d3ee2caf283860b3346ab3f8d"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261130c32a_20261130T075149450494.json",
+        "sha256": "c7f94a930d1c3f70f736b57486ef3f910af551dc064269e7670446c29557ccf7"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/execution/actor_observations.csv.gz",
+        "sha256": "1609fefdaf4abe488dde3c828c34c3887b078a2e31b23f72bf0086fa48e60a0d"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261130c32a/fixture_inputs/manifest.json",
+        "sha256": "493576cff81e04a2d476462c211dfbef5dd64da018a5342df26cc5107396a9c9"
+      }
+    },
+    {
+      "run_id": "diag261201c32a",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 5.5,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 14,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 54,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32a/case_validation.json",
+        "sha256": "69bc099395f3d7511d5d3f0801e258c38a10e9d4f6b7039d8829cb87e234fac2"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32a_20261201T083034667160.json",
+        "sha256": "570179211c8df8684cb3fb6d79a1199f729cab5b3d3de26be1062df07024b0e8"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32a/execution/actor_observations.csv.gz",
+        "sha256": "abd6e34a9f6be29b239d43a26b73e062d9a75f1abefd4f6e5e7c900fe464b889"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32a/fixture_inputs/manifest.json",
+        "sha256": "742788c1a60283082a9073ff0d1c94d356eafedbf63ba8e8929043e7a4be1f39"
+      }
+    },
+    {
+      "run_id": "diag261201c32b",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 5.5,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 1,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 54,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32b/case_validation.json",
+        "sha256": "b6584c36f2d127da2013aec7ff6372fcac6be64e51c01fb6ac35670c204e9647"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32b_20261201T083128878897.json",
+        "sha256": "4209351f0460c08843ac430206c0ca50c92dd5dedf4b19f87ecc2efe668b84dd"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32b/execution/actor_observations.csv.gz",
+        "sha256": "1161db696fe702ac69bd508e1d95d42e761ee91940e86d38dbabffcf1adb379b"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32b/fixture_inputs/manifest.json",
+        "sha256": "b6197cc9723255dbdf22a05b0539ec16e1a8374fa6dcdf0269291de7985326b5"
+      }
+    },
+    {
+      "run_id": "diag261201c32c",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 5.5,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 1,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 64,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32c/case_validation.json",
+        "sha256": "420b022604f665d5d6a79305fdd74ab69f5d7ddab994059e3a2c0ee61b2817ea"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32c_20261201T083215334545.json",
+        "sha256": "3de106eb74f73db3501ad7723c38005ec27c750cc0ef9951bfd191575cc931ec"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32c/execution/actor_observations.csv.gz",
+        "sha256": "3c0dbe7c9bd64d1fb880c01a6e1deb33be9a4a776310bd37db4e28fae79b6af6"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32c/fixture_inputs/manifest.json",
+        "sha256": "701e26399efdd9abea2f4447b9d6305d16acbe9a7e19133dd4b62f271007f785"
+      }
+    },
+    {
+      "run_id": "diag261201c32d",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 5.5,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 1,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 53,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32d/case_validation.json",
+        "sha256": "5a8bad014c935972a7dafc92b11c06f8bde3577c5121a3b5244eaf9be5b83b1a"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32d_20261201T083306955689.json",
+        "sha256": "d8218cfbb35542aa2f5d26f6ffb3527c3a1fcfe76a37283f5111195af5a4f08c"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32d/execution/actor_observations.csv.gz",
+        "sha256": "9b169bcbc234c2ee4ebece31f9db137ca10af58f9cd3a62457c08ff71cf8139f"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32d/fixture_inputs/manifest.json",
+        "sha256": "4d26712b55476b7f371e8f58ac19940d11fd56e4a746a0c2cd39f070da24100e"
+      }
+    },
+    {
+      "run_id": "diag261201c32e",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 5.5,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 1,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 52,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32e/case_validation.json",
+        "sha256": "a22badc77d0a93bd4212f49ae4657004fafaac564cf168c0fbb37a10dd5f225c"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32e_20261201T083358382575.json",
+        "sha256": "1af98a275ae29eb96fe0addb01b03c017b8057a0fff94c9f2c2ba619ab40a6a8"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32e/execution/actor_observations.csv.gz",
+        "sha256": "d9c7df6fd8e935e104455d60ca641ec47dca1c38e4c23087b6ed46895065f2e8"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32e/fixture_inputs/manifest.json",
+        "sha256": "af82a672f6de96c8d87e5d59548ce4e92fe28c0e48edfaca840fb89dee86b723"
+      }
+    },
+    {
+      "run_id": "diag261201c32f",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 13.0,
+      "crossing_edges": "e_in e_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 6,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 49,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32f/case_validation.json",
+        "sha256": "bb2c7c9ff613fdddf8a5bc5784404ac2eba5cc7b6fe059e8a260f4630c5bacf0"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32f_20261201T083500444552.json",
+        "sha256": "2710c545f8036d1f9cdb61bb305db27c0d394d413c0339870eddfa68904ba448"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32f/execution/actor_observations.csv.gz",
+        "sha256": "979b59655fb451da2786bf167fd32b9963ea1e1e5de7b90dd4745348cb418baf"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32f/fixture_inputs/manifest.json",
+        "sha256": "d30cc27d9e1afd0b349fdbdb09aa71faf249e69dea3b57cb04ea5b4946fe3db7"
+      }
+    },
+    {
+      "run_id": "diag261201c32g",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 13.0,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 6,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 50,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32g/case_validation.json",
+        "sha256": "db680bb142f652838e4744b309b3b53bd023d055de6e80413e64ac8a0d7a9cf0"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32g_20261201T083558183878.json",
+        "sha256": "1bd5f0a0674fad73e4a4b5a7e13acf761151fdf720df94c179940361576f88f7"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32g/execution/actor_observations.csv.gz",
+        "sha256": "5315aa45c8cc1b7b00840af82a53f6f4954de0cb46499c688db0ed352787c743"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32g/fixture_inputs/manifest.json",
+        "sha256": "d426a9e4184eba4f71c828abd069f5fb3494a403e0f4ac1391592d67887afc82"
+      }
+    },
+    {
+      "run_id": "diag261201c32h",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 4.0,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 4,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 53,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32h/case_validation.json",
+        "sha256": "26ff77144092d9d66ec45255936f0dd48f69660ef0a7de5abdc321ce209c5966"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32h_20261201T083644643782.json",
+        "sha256": "601fb96fa3718ef5e358c6aa2d9348daaaea1daeb566fc9982eb2829ae2294a8"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32h/execution/actor_observations.csv.gz",
+        "sha256": "8f09e75bccdc479a460f851123181ae5eceda1e6ef6cfedc0365be94be20a147"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32h/fixture_inputs/manifest.json",
+        "sha256": "33561334a3ff3da585baab48359d0f50245b20f4a39aa561670c7222f1feb5e2"
+      }
+    },
+    {
+      "run_id": "diag261201c32i",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 8.0,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 4,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [
+        17.5,
+        18.0,
+        18.5,
+        19.0,
+        19.5,
+        20.0,
+        20.5,
+        21.0,
+        21.5,
+        22.0,
+        22.5,
+        23.0,
+        23.5,
+        24.0,
+        24.5,
+        25.0,
+        25.5,
+        26.0,
+        26.5,
+        27.0,
+        27.5,
+        28.0,
+        28.5,
+        29.0,
+        29.5,
+        30.0,
+        30.5,
+        31.0,
+        31.5,
+        32.0,
+        32.5,
+        33.0,
+        33.5,
+        34.0,
+        34.5,
+        35.0,
+        35.5,
+        36.0,
+        36.5,
+        37.0,
+        37.5,
+        38.0,
+        38.5,
+        39.0,
+        39.5
+      ],
+      "vehicle_internal_stop_count": 53,
+      "pedestrian_crossing_stop_count": 49,
+      "crossing_evidence": {
+        "blocked_at_sec": 17.5,
+        "resumed_at_sec": 42.0,
+        "blocked_walker_position_m": 5.3744564778888595,
+        "rear_margin_before_resume_m": -0.6776332607434341,
+        "body_to_walker_at_resume_m": 3.4550362427151193,
+        "walker_radius_m": 0.239,
+        "left_crossing_after_resume": true,
+        "exit_road_id": ":J_w0"
+      },
+      "failed_checks": [
+        "rear_past_crossing_previous_step"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32i/case_validation.json",
+        "sha256": "574b4db213a2aa441e41449ba00bf3d7dd6972a8e9b38c40968bdbb5343773c5"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32i_20261201T083725925392.json",
+        "sha256": "d5144681f42f45b4a9b3046cdfdd53fadc6b33b8ecf42c0999a92bbe2a610013"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32i/execution/actor_observations.csv.gz",
+        "sha256": "efbe79072564221dee2c0d529eaed188cda96c26b34948a50b2f6b0672e638b9"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32i/fixture_inputs/manifest.json",
+        "sha256": "90f8dfc2a20092c2adeb93e309b3ce9c87874a0f8e996d62261c420387cf6609"
+      }
+    },
+    {
+      "run_id": "diag261201c32j",
+      "case_status": "FAIL",
+      "validation_status": "INVALID",
+      "internal_wait_m": 8.0,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 2.5,
+      "walker_ready_sec": 4,
+      "car_length_m": 4.5,
+      "simultaneous_stops_sec": [],
+      "vehicle_internal_stop_count": 53,
+      "pedestrian_crossing_stop_count": 0,
+      "crossing_evidence": {},
+      "failed_checks": [
+        "blocked_on_crossing_during_priority_flow",
+        "rear_past_crossing_previous_step",
+        "no_body_overlap_at_resume",
+        "walker_left_crossing_after_wait"
+      ],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32j/case_validation.json",
+        "sha256": "63713ebe9a38ad711d4711cc04cb03a520b07638538176d59321562a2b59fe76"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32j_20261201T083806717517.json",
+        "sha256": "4bd4bc09addfb0067b07d9b0afa4040d824333aeb4c59fc37d380281d80f981c"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32j/execution/actor_observations.csv.gz",
+        "sha256": "856bb5da3dc8ea701ee7251af04949b531b02898792cfc27e9e0c3257d5f9880"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32j/fixture_inputs/manifest.json",
+        "sha256": "ae8ec2675554001f6fdcc317c11e7e950c9fc7c7daaab2a961b762b09d4ffae9"
+      }
+    },
+    {
+      "run_id": "diag261201c32k",
+      "case_status": "PASS",
+      "validation_status": "PASS",
+      "internal_wait_m": 8.0,
+      "crossing_edges": "n_in n_out",
+      "crossing_width_m": 4.0,
+      "walker_ready_sec": 4,
+      "car_length_m": 3.75,
+      "simultaneous_stops_sec": [
+        17.5,
+        18.0,
+        18.5,
+        19.0,
+        19.5,
+        20.0,
+        20.5,
+        21.0,
+        21.5,
+        22.0,
+        22.5,
+        23.0,
+        23.5,
+        24.0,
+        24.5,
+        25.0,
+        25.5,
+        26.0,
+        26.5,
+        27.0,
+        27.5,
+        28.0,
+        28.5,
+        29.0,
+        29.5,
+        30.0,
+        30.5,
+        31.0,
+        31.5,
+        32.0,
+        32.5,
+        33.0,
+        33.5,
+        34.0,
+        34.5,
+        35.0,
+        35.5,
+        36.0,
+        36.5,
+        37.0,
+        37.5,
+        38.0
+      ],
+      "vehicle_internal_stop_count": 50,
+      "pedestrian_crossing_stop_count": 46,
+      "crossing_evidence": {
+        "blocked_at_sec": 17.5,
+        "resumed_at_sec": 40.5,
+        "blocked_walker_position_m": 5.3744564778888595,
+        "rear_margin_before_resume_m": 0.05262406798387076,
+        "body_to_walker_at_resume_m": 4.624138083746728,
+        "walker_radius_m": 0.239,
+        "left_crossing_after_resume": true,
+        "exit_road_id": ":J_w0"
+      },
+      "failed_checks": [],
+      "case_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/case_validation.json",
+        "sha256": "a3151200dda5c709013c7d2a70e5848769ad7f5cbd3b22e8ca149cef199b1a28"
+      },
+      "validation_proof": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_diag261201c32k_20261201T083853769448.json",
+        "sha256": "53ea620ccb59361b58f84f250909b59b3d95b7d8f2c686ed49acddcea86c5046"
+      },
+      "observations": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/execution/actor_observations.csv.gz",
+        "sha256": "b3f9d920c86743e682db8dab6db4f8f04c6f517ce8bbd1188e50a83e597c15fc"
+      },
+      "fixture_inputs": {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/diag261201c32k/fixture_inputs/manifest.json",
+        "sha256": "220835f2a70c10282747c7d5ae38719ded06ff92b0fee2f9d89299ca70747088"
+      }
+    }
+  ],
+  "counterexamples": {
+    "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/c32_only_counterexamples_20261201.json",
+    "sha256": "a838ec029ad254129dc5e768b6dd8e888ea5b4a4c56ac876c3e7a1c9eb397aa3"
+  },
+  "offline_unit": {
+    "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/technical_workflow_unit.json",
+    "sha256": "80143236fb7a9269743a9a4de7f8a7ff1fd200d5b8fd58a3697e3b76ccff8f05"
+  },
+  "current_fixture_source": {
+    "path": "04_プログラム/scripts/jdrt_corrected_fixtures.py",
+    "sha256": "15520bc260a6f863345c11eec23d43d7e96a6b48461dc4acc171883af19c9a38"
+  },
+  "v7_config_sha256": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882"
+}

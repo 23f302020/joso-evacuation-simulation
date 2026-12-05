@@ -1,0 +1,374 @@
+{
+  "status": "NOT_READY",
+  "preflight_exit_code": 2,
+  "preflight_error": "Insufficient rolling one-run storage reserve",
+  "evaluated_on_jst": "2026-12-01",
+  "fixture_passed": 32,
+  "smoke_passed": 14,
+  "core_started": 0,
+  "core_authorized": false,
+  "ready_receipt_issued": false,
+  "fixture_batch": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/ctech261201a/manifest.json",
+    "sha256": "b54ad7a9863890a67ed2f138117226e6ac5c8eac77f4df4e982af95b5de79d4b"
+  },
+  "smoke_batch": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/batches/csmoke261201a/manifest.json",
+    "sha256": "2958b5b1414c25484c26a2be934da154a70482a9dbfa78d7c18b0db9f51e2eed"
+  },
+  "independent_validations": {
+    "fixture": [
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c01_20261201T084442936463.json",
+        "sha256": "28e0e76e7b345362848bd2a031d9759ea3fb17ed995169fdc70cf9c3812e01e8"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c02_20261201T084507593187.json",
+        "sha256": "189d0b4b1799c16c370a2ef96e50b8605ff0cc6993bdd152283ebf906d71877f"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c03_20261201T084537302633.json",
+        "sha256": "eae5a4f7dc5af68a84a00f6b27992d21e38b8c5e3893be97476b8550b5569d40"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c04_20261201T084602210151.json",
+        "sha256": "573b565d484c1563b9c6ba58ed81bc20fcd803387b396b24c18aa4985de42748"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c05_20261201T084628347367.json",
+        "sha256": "cd10c3abc65a0eada5d035d955c1c2af86d8978da1ff4a4e878cdbb6287935e0"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c06_20261201T084650734060.json",
+        "sha256": "eeb9b0bca09a07f0b59fe216e4a1dfc271da1c44d219ef48f6c6fe7953a0b144"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c07_20261201T084713527652.json",
+        "sha256": "5769d676d4b8af9b8863064c8f35d92e06de62943237f06d1deeb338e236f8e1"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c08_20261201T084736758498.json",
+        "sha256": "9f422083f05e2f041f73f997bb1774803469b7a14b33062e7324b3d779bb39f7"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c09_20261201T084803492143.json",
+        "sha256": "5fb13a31d0ead646b7a9aa40882c3a1416012e59a9754347ac355faec4897803"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c10_20261201T084826829438.json",
+        "sha256": "96e22d3f9c5f9c7c73868c81706d7b032fa169dd1129c1bf1235906733f527c6"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c11_20261201T084849418105.json",
+        "sha256": "03f171808637d1792d79d0061a3bd94ba83b566cd5a96242415373704c9ce0b9"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c12_20261201T084914113218.json",
+        "sha256": "e08910b7defbd563512f3bbe74acc1b678a189a63b1a17c106611a604dcd66fc"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c13_20261201T084934721863.json",
+        "sha256": "7900673a443c3667602b5dbed37b2511eb6fdc44d89f61a1d5361e27bc59a23e"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c14_20261201T084956208620.json",
+        "sha256": "61a24f296bb8ecc51ec98e3c1d538bb065703116175750729033092eceb2d102"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c15_20261201T085017702941.json",
+        "sha256": "0f7a456e5ff28788d331030d3aff0e9321e946a722b15a44a0fbef53daae7250"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c16_20261201T085038678385.json",
+        "sha256": "20954f601fd35a84c2382196bcd8d46f820a82116dfed44a7790decadb2ff73b"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c17_20261201T085104180568.json",
+        "sha256": "3e2a736251f45ff1456f795413701fd68f3320e353dfeb3c7f2059b4779cc15d"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c18_20261201T085126720551.json",
+        "sha256": "14a9ba3dfdeafc2808345775590cdcc6e4982cac58d6690f06eaaabda54d0a91"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c19_20261201T085149210036.json",
+        "sha256": "6849d39d5f52d3795d406f71e8db373cacc2a5afe378862217058b60a3d042b2"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c20_20261201T085215179021.json",
+        "sha256": "5350b5b32904e53d9ca607b813742b95eb88d3890bdb49648033c23bfe856b47"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c21_20261201T085240230538.json",
+        "sha256": "fc3a22fd90922ae4ad8294c52d5ef3b0cdb8160ec24e7cc29f398d057542e311"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c22_20261201T085301201471.json",
+        "sha256": "c8972cf3232d70b251bc53f852072d43aef4a080b8bb7d328fb592787f635b9d"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c23_20261201T085322774223.json",
+        "sha256": "8e02ee46f1518803ec73c21f1f849273729d274fb5afb6c7b049bc0b4e7920f2"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c24_20261201T085344059002.json",
+        "sha256": "98e194713c6eb4c06e51468367ebb7f9d961317e034514895e54cf2a10537dcd"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c25_20261201T085408877704.json",
+        "sha256": "84dfddda2ea22081b48d1256cca8ffc4e34af1bb43b07e5d7116abe02a3f7eb8"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c26_20261201T085434126330.json",
+        "sha256": "a14a032a26331e91379ecb9ac986fd63a3500b3f6a0fe976ba55474105ff6ec8"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c27_20261201T085455478448.json",
+        "sha256": "2e2759df16f7d94bef77a7405ddef954bff33597f81716ce798d67a388a466a7"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c28_20261201T085517829606.json",
+        "sha256": "f984f3ca2e49576a035f9f7c28783fd4a99a9a74db2150a186a4b404b6e60459"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c29_20261201T085538918976.json",
+        "sha256": "e73fb12d27226151ecdd23bcae920c73c6002e0c79d13f5c8eb7bd82147a44f1"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c30_20261201T085601226014.json",
+        "sha256": "d578ea521dbfb707d23454010f4acefa2987e3f690677a9dd21495af385fe45d"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c31_20261201T085626197810.json",
+        "sha256": "0279718a91cc38723e8a56904148ecf951c8bcb57f93b646728defa5e5d339ad"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_ctech261201a_c32_20261201T085650328149.json",
+        "sha256": "cc5d6e9af0d0e5857c7f5c258ee28bce85c136012b84da3c4d02b4409c348508"
+      }
+    ],
+    "smoke": [
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s01_20261201T085753150176.json",
+        "sha256": "182b75a8d1a1d987d7ee05e3692cb966199c831fdb2655ad996ea5be67b52352"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s02_20261201T085849378689.json",
+        "sha256": "3cfd913f98fdc823c49e70e3a07b42c29b311673b35d0852a822dd2021986eba"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s03_20261201T085946067751.json",
+        "sha256": "f595694c8d5fe3a6f9ac90feb2b5de4de03f76f61109022581817077e4791174"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s04_20261201T090043350574.json",
+        "sha256": "ac737fcb3db63cbc990615d282ceb9c4b484693622e6821541b0cd9f62a86f1d"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s05_20261201T090140125312.json",
+        "sha256": "7aaeb5b198b5d8b761f6736059e90d2020e21b2674732beec81ce7d0cd6e2c15"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s06_20261201T090237073808.json",
+        "sha256": "53b319e11d5e9daf1c484ff628e43402404662aae41b9b1467c670b9823e45c8"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s07_20261201T090334366968.json",
+        "sha256": "bf72835ba657677a5b6317efce57d6d7475fa21d4e76a74e65188fcea37c37bc"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s08_20261201T090427906661.json",
+        "sha256": "ae48a34ff653f5b7f182673d845c448fa5826194649a6bded5718d0b1baddc00"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s09_20261201T090524933750.json",
+        "sha256": "75ba78f1af60c4d8974cb453358a1d5349cafd8d3558ab141e843a0ba9dc157a"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s10_20261201T090621105003.json",
+        "sha256": "624ac57f850d399e0df9ca99f551784ba7c35fef896119380df0f57f6e209ade"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s11_20261201T090717610542.json",
+        "sha256": "10f47a9a8dc987b815255291b672737bdd6e13a6502770835d7b2eb530a41257"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s12_20261201T090815119608.json",
+        "sha256": "ac16bee972a9ec18af122eb8c55bbcfcc8c937995b9cbdfee2e6531862f6036a"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s13_20261201T090910834901.json",
+        "sha256": "c4904e8430f3a87f4b4afa8903dbfa012f48c3881e45d57f9b17780007451e06"
+      },
+      {
+        "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/validation_reports/validate_csmoke261201a_s14_20261201T091007112526.json",
+        "sha256": "8a017cbe1c6714960d83f18adfc4db23305481cfbabda5a08d51994eec590e3e"
+      }
+    ]
+  },
+  "fixture_c32": {
+    "blocked_at_sec": 17.5,
+    "resumed_at_sec": 40.5,
+    "blocked_walker_position_m": 5.3744564778888595,
+    "rear_margin_before_resume_m": 0.05262406798387076,
+    "body_to_walker_at_resume_m": 4.624138083746728,
+    "walker_radius_m": 0.239,
+    "left_crossing_after_resume": true,
+    "exit_road_id": ":J_w0"
+  },
+  "c32_counterexamples": {
+    "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/c32_batch_counterexamples_20261201.json",
+    "sha256": "4b752b5fdc1ed195ddc02f74260a56a35034f5f419429cb899c44ec57a92d04f"
+  },
+  "reserve_largest_smoke": {
+    "run_id": "csmoke261201a_s08",
+    "cell_id": "corr_facility_first_r0_seed23423",
+    "cohort": 29,
+    "end_sec": 1800,
+    "output_bytes": 9454710,
+    "reserve_before_fixed_bytes": 166616768061
+  },
+  "storage_samples": [
+    {
+      "run_id": "csmoke261201a_s01",
+      "cell_id": "corr_fixed_reference_r0_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 9319172,
+      "reserve_before_fixed_bytes": 148831836426
+    },
+    {
+      "run_id": "csmoke261201a_s02",
+      "cell_id": "corr_fixed_reference_u05_r1_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 8823983,
+      "reserve_before_fixed_bytes": 140923420502
+    },
+    {
+      "run_id": "csmoke261201a_s03",
+      "cell_id": "corr_fixed_reference_u05_r2p900_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 8988008,
+      "reserve_before_fixed_bytes": 143542981764
+    },
+    {
+      "run_id": "csmoke261201a_s04",
+      "cell_id": "corr_fixed_reference_u05_r2p0_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 8988093,
+      "reserve_before_fixed_bytes": 143544339257
+    },
+    {
+      "run_id": "csmoke261201a_s05",
+      "cell_id": "corr_fixed_reference_u50_r1_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 8781255,
+      "reserve_before_fixed_bytes": 140241032978
+    },
+    {
+      "run_id": "csmoke261201a_s06",
+      "cell_id": "corr_fixed_reference_u50_r2p900_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 9259519,
+      "reserve_before_fixed_bytes": 147879148190
+    },
+    {
+      "run_id": "csmoke261201a_s07",
+      "cell_id": "corr_fixed_reference_u50_r2p0_seed23423",
+      "cohort": 32,
+      "end_sec": 1800,
+      "output_bytes": 9259393,
+      "reserve_before_fixed_bytes": 147877135907
+    },
+    {
+      "run_id": "csmoke261201a_s08",
+      "cell_id": "corr_facility_first_r0_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 9454710,
+      "reserve_before_fixed_bytes": 166616768061
+    },
+    {
+      "run_id": "csmoke261201a_s09",
+      "cell_id": "corr_facility_first_u05_r1_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 8816251,
+      "reserve_before_fixed_bytes": 155365447278
+    },
+    {
+      "run_id": "csmoke261201a_s10",
+      "cell_id": "corr_facility_first_u05_r2p900_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 8816886,
+      "reserve_before_fixed_bytes": 155376637642
+    },
+    {
+      "run_id": "csmoke261201a_s11",
+      "cell_id": "corr_facility_first_u05_r2p0_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 8817223,
+      "reserve_before_fixed_bytes": 155382576466
+    },
+    {
+      "run_id": "csmoke261201a_s12",
+      "cell_id": "corr_facility_first_u50_r1_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 9077389,
+      "reserve_before_fixed_bytes": 159967383200
+    },
+    {
+      "run_id": "csmoke261201a_s13",
+      "cell_id": "corr_facility_first_u50_r2p900_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 9305162,
+      "reserve_before_fixed_bytes": 163981340382
+    },
+    {
+      "run_id": "csmoke261201a_s14",
+      "cell_id": "corr_facility_first_u50_r2p0_seed23423",
+      "cohort": 29,
+      "end_sec": 1800,
+      "output_bytes": 9305329,
+      "reserve_before_fixed_bytes": 163984283360
+    }
+  ],
+  "required_one_run_free_bytes": 171985477181,
+  "observed_free_bytes": 125655740416,
+  "additional_free_bytes": 46329736765,
+  "input_manifest_sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d",
+  "implementation_sha256": {
+    "04_プログラム/scripts/jdrt_corrected_runtime.py": "e3ffb1c7c1ea4000dc20815612966a31177d1b1b18afd17d2a5b8038b5ed455b",
+    "04_プログラム/scripts/jdrt_corrected_executor.py": "a9ab5550f7880c0833b0fedfef778aff70c765de534644f9fe1a440a34c557fd",
+    "04_プログラム/scripts/jdrt_corrected_run_validate.py": "e25c2d19ebfa03710f21df226b67a335593845779daf29f1949d3f2946b407e3",
+    "04_プログラム/scripts/jdrt_corrected_ops.py": "46b47f740b4c27976e718cea4dd9b84cb457d0892cc9455d7c1f9b75736fe8ff",
+    "04_プログラム/scripts/jdrt_corrected_dynamic_inputs.py": "3cd9f047be7448a88b82601d5c799759c14908f1d85203937a3b735bcc59eacb",
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    "04_プログラム/scripts/jdrt_choice_toolchain.py": "97cd450b34d1804ecc3c7ca4b894d5125cebf00bca8ae8662dc326a5756b24f2",
+    "04_プログラム/scripts/jdrt_choice_fixtures.py": "6fe022850ace1acadd2d580cee125831c2c8781edcfab28151d676f0968807c6",
+    "04_プログラム/scripts/jdrt/full_run.py": "e269988275e078d1247b7013648b7a55e3701b5cbe7e7a52fb48d191489c3842",
+    "04_プログラム/scripts/jdrt_corrected_fixtures.py": "15520bc260a6f863345c11eec23d43d7e96a6b48461dc4acc171883af19c9a38",
+    "04_プログラム/scripts/jdrt_corrected_counterexamples.py": "1e5bdd0f298372a0956cc47c20434303a91ebb415beeac6a9b706cfe1ab16eaa",
+    "04_プログラム/scripts/jdrt_corrected_technical.py": "f2a32d583a4feff632bd674c12bcbb96a2e935f870d63084efcda113758929bc",
+    "06_研究結果/jdrt/goal_20261017/G4_正式検証器_表会計候補試験.py": "037683fc5d876eb9c532e6dc8a5cc68cbad8d375ddc2dd002e3a803525f93fb3",
+    ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+  },
+  "v7_config_sha256": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882",
+  "local_v7_input_directory_present": false,
+  "authorization": {
+    "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/execution_authorization.json",
+    "sha256": "3ec17bf014e5db0071fac207f1f6cb9e09d9b3dbf92d58944b057c7e2b06f467"
+  }
+}

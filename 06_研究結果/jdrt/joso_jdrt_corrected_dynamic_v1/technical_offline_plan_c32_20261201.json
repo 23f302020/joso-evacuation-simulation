@@ -1,0 +1,474 @@
+{
+  "status": "OFFLINE_PLAN",
+  "fixtures": [
+    {
+      "case": "walk_reroute",
+      "child_run_id": "preview_c01",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c01/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "walk_reroute_limit",
+      "child_run_id": "preview_c02",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c02/fixture_inputs",
+      "geometry": {
+        "edges.xml": "15b557e9eb0cd0d65a232543c69eede8ec67906a69869242bba3c7ea6a4b9b1c",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "walk_budget",
+      "child_run_id": "preview_c03",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c03/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "walk_reverse",
+      "child_run_id": "preview_c04",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c04/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "pickup_closure",
+      "child_run_id": "preview_c05",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c05/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "boarding_closure",
+      "child_run_id": "preview_c06",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c06/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "alighting_closure",
+      "child_run_id": "preview_c07",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c07/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "forecast_r1",
+      "child_run_id": "preview_c08",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c08/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "forecast_p0",
+      "child_run_id": "preview_c09",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c09/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "forecast_p900",
+      "child_run_id": "preview_c10",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c10/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "forecast_reroute",
+      "child_run_id": "preview_c11",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c11/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "shared_capacity",
+      "child_run_id": "preview_c12",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c12/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "horizon_alighting",
+      "child_run_id": "preview_c13",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c13/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "car_backward_cycle",
+      "child_run_id": "preview_c14",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c14/fixture_inputs",
+      "geometry": {
+        "edges.xml": "3ad5d3d9b963a157a7f53652d0fc0e62d516b842b0144fe3d6438cc9f5f4e26d",
+        "nodes.xml": "d1bed309adf7d625a3df6ee5818abf5a9e3ccf03bd5d99ac9a7dd1e67893c95c"
+      }
+    },
+    {
+      "case": "car_backward_no_cycle",
+      "child_run_id": "preview_c15",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c15/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "car_reroute",
+      "child_run_id": "preview_c16",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c16/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "pickup_deadline_equal",
+      "child_run_id": "preview_c17",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c17/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "pickup_before_deadline",
+      "child_run_id": "preview_c18",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c18/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "pickup_internal_calibration",
+      "child_run_id": "preview_c19",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c19/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "d291ee7c3137324247316e95ecf33875f4ee9f6a6e2274c942db3fd05b224836"
+      }
+    },
+    {
+      "case": "pickup_internal_timeout",
+      "child_run_id": "preview_c20",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c20/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "d291ee7c3137324247316e95ecf33875f4ee9f6a6e2274c942db3fd05b224836"
+      }
+    },
+    {
+      "case": "pickup_internal_timeout_closed_next",
+      "child_run_id": "preview_c21",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c21/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "d291ee7c3137324247316e95ecf33875f4ee9f6a6e2274c942db3fd05b224836"
+      }
+    },
+    {
+      "case": "car_lane_calibration",
+      "child_run_id": "preview_c22",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c22/fixture_inputs",
+      "geometry": {
+        "connections.xml": "6b8de055910c7d3042e7069fce15ba7c75047d38d4a6ee451c605ea01f225a0a",
+        "edges.xml": "ff8800844c8b7d920d52ee9ad3a2654be7c4d62dba6b7aaca3faca01f1cf375d",
+        "nodes.xml": "083ea2b5bd940fe34dd492095e072ec25b895be290bf93aa785187fd7416f30b"
+      }
+    },
+    {
+      "case": "car_lane_alternative",
+      "child_run_id": "preview_c23",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c23/fixture_inputs",
+      "geometry": {
+        "connections.xml": "6b8de055910c7d3042e7069fce15ba7c75047d38d4a6ee451c605ea01f225a0a",
+        "edges.xml": "ff8800844c8b7d920d52ee9ad3a2654be7c4d62dba6b7aaca3faca01f1cf375d",
+        "nodes.xml": "083ea2b5bd940fe34dd492095e072ec25b895be290bf93aa785187fd7416f30b"
+      }
+    },
+    {
+      "case": "car_lane_cut",
+      "child_run_id": "preview_c24",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c24/fixture_inputs",
+      "geometry": {
+        "connections.xml": "6b8de055910c7d3042e7069fce15ba7c75047d38d4a6ee451c605ea01f225a0a",
+        "edges.xml": "ff8800844c8b7d920d52ee9ad3a2654be7c4d62dba6b7aaca3faca01f1cf375d",
+        "nodes.xml": "083ea2b5bd940fe34dd492095e072ec25b895be290bf93aa785187fd7416f30b"
+      }
+    },
+    {
+      "case": "walk_short_calibration",
+      "child_run_id": "preview_c25",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c25/fixture_inputs",
+      "geometry": {
+        "edges.xml": "1fa1c0c1cc8ce046e7b16d330be88f8cde420cf90767b73439be5f1e44d21380",
+        "nodes.xml": "1ccfc951f8f70e403e6e9f3ac9d5258d8efbeea63dc1b45c2b86c061e082da82"
+      }
+    },
+    {
+      "case": "walk_short_repeated",
+      "child_run_id": "preview_c26",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c26/fixture_inputs",
+      "geometry": {
+        "edges.xml": "1fa1c0c1cc8ce046e7b16d330be88f8cde420cf90767b73439be5f1e44d21380",
+        "nodes.xml": "1ccfc951f8f70e403e6e9f3ac9d5258d8efbeea63dc1b45c2b86c061e082da82"
+      }
+    },
+    {
+      "case": "car_transition_calibration",
+      "child_run_id": "preview_c27",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c27/fixture_inputs",
+      "geometry": {
+        "edges.xml": "171c18fbb66743a7960f9463713a22ac584b066cbe1920a7c8411a9573a45354",
+        "nodes.xml": "37373fad2185fffc258dac42acd40cfc3665ead6c533272136c2935810de4f11"
+      }
+    },
+    {
+      "case": "car_transition_closure",
+      "child_run_id": "preview_c28",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c28/fixture_inputs",
+      "geometry": {
+        "edges.xml": "171c18fbb66743a7960f9463713a22ac584b066cbe1920a7c8411a9573a45354",
+        "nodes.xml": "37373fad2185fffc258dac42acd40cfc3665ead6c533272136c2935810de4f11"
+      }
+    },
+    {
+      "case": "car_transition_arrival",
+      "child_run_id": "preview_c29",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c29/fixture_inputs",
+      "geometry": {
+        "edges.xml": "fa6bfc033f699754d3c6d3519f4a2b15eff2270edeea848918fd5904d3f8b713",
+        "nodes.xml": "37373fad2185fffc258dac42acd40cfc3665ead6c533272136c2935810de4f11"
+      }
+    },
+    {
+      "case": "delivery_past_closure",
+      "child_run_id": "preview_c30",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c30/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "9b9c4905c17b64c88bee07a3e458f45ea38b01d1ea3670da2fd0035e9cab2eb2"
+      }
+    },
+    {
+      "case": "drt_parked_current_closure",
+      "child_run_id": "preview_c31",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c31/fixture_inputs",
+      "geometry": {
+        "edges.xml": "c540aca9f7f6985bc38bad56b80c5843c6e08b0e82f430c32875f69698a339d3",
+        "nodes.xml": "d291ee7c3137324247316e95ecf33875f4ee9f6a6e2274c942db3fd05b224836"
+      }
+    },
+    {
+      "case": "pedestrian_crossing_blocked_by_minor_left",
+      "child_run_id": "preview_c32",
+      "input_directory": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/technical/preview_c32/fixture_inputs",
+      "geometry": {
+        "connections.xml": "b9ac9ef1b89e6d71b503b50f1f72c09fd5aab1db8363033c7a355b195e00e6a2",
+        "edges.xml": "fca063637b97cbdce6bc937d477755a28157ea76b37493672d8162372a442512",
+        "nodes.xml": "127b2703ee71b14255f58efd88d475a928dd3dfee5c0c256eb0c6b41eb250b03"
+      }
+    }
+  ],
+  "smokes": [
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_r0_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": null,
+        "scenario": "R0",
+        "seed": 23423
+      },
+      "run_id": "preview_s01",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s01"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u05_r1_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u05",
+        "scenario": "R1",
+        "seed": 23423
+      },
+      "run_id": "preview_s02",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s02"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u05_r2p900_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u05",
+        "scenario": "R2P900",
+        "seed": 23423
+      },
+      "run_id": "preview_s03",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s03"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u05_r2p0_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u05",
+        "scenario": "R2P0",
+        "seed": 23423
+      },
+      "run_id": "preview_s04",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s04"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u50_r1_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u50",
+        "scenario": "R1",
+        "seed": 23423
+      },
+      "run_id": "preview_s05",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s05"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u50_r2p900_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u50",
+        "scenario": "R2P900",
+        "seed": 23423
+      },
+      "run_id": "preview_s06",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s06"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_fixed_reference_u50_r2p0_seed23423",
+        "destination_policy": "fixed_reference",
+        "demand_level": "u50",
+        "scenario": "R2P0",
+        "seed": 23423
+      },
+      "run_id": "preview_s07",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s07"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_r0_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": null,
+        "scenario": "R0",
+        "seed": 23423
+      },
+      "run_id": "preview_s08",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s08"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u05_r1_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u05",
+        "scenario": "R1",
+        "seed": 23423
+      },
+      "run_id": "preview_s09",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s09"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u05_r2p900_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u05",
+        "scenario": "R2P900",
+        "seed": 23423
+      },
+      "run_id": "preview_s10",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s10"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u05_r2p0_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u05",
+        "scenario": "R2P0",
+        "seed": 23423
+      },
+      "run_id": "preview_s11",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s11"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u50_r1_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u50",
+        "scenario": "R1",
+        "seed": 23423
+      },
+      "run_id": "preview_s12",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s12"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u50_r2p900_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u50",
+        "scenario": "R2P900",
+        "seed": 23423
+      },
+      "run_id": "preview_s13",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s13"
+    },
+    {
+      "cell": {
+        "cell_id": "corr_facility_first_u50_r2p0_seed23423",
+        "destination_policy": "facility_first",
+        "demand_level": "u50",
+        "scenario": "R2P0",
+        "seed": 23423
+      },
+      "run_id": "preview_s14",
+      "output": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/smoke/preview_s14"
+    }
+  ],
+  "implementation_sha256": {
+    "04_プログラム/scripts/jdrt_corrected_runtime.py": "e3ffb1c7c1ea4000dc20815612966a31177d1b1b18afd17d2a5b8038b5ed455b",
+    "04_プログラム/scripts/jdrt_corrected_executor.py": "a9ab5550f7880c0833b0fedfef778aff70c765de534644f9fe1a440a34c557fd",
+    "04_プログラム/scripts/jdrt_corrected_run_validate.py": "e25c2d19ebfa03710f21df226b67a335593845779daf29f1949d3f2946b407e3",
+    "04_プログラム/scripts/jdrt_corrected_ops.py": "46b47f740b4c27976e718cea4dd9b84cb457d0892cc9455d7c1f9b75736fe8ff",
+    "04_プログラム/scripts/jdrt_corrected_dynamic_inputs.py": "3cd9f047be7448a88b82601d5c799759c14908f1d85203937a3b735bcc59eacb",
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    "04_プログラム/scripts/jdrt_choice_toolchain.py": "97cd450b34d1804ecc3c7ca4b894d5125cebf00bca8ae8662dc326a5756b24f2",
+    "04_プログラム/scripts/jdrt_choice_fixtures.py": "6fe022850ace1acadd2d580cee125831c2c8781edcfab28151d676f0968807c6",
+    "04_プログラム/scripts/jdrt/full_run.py": "e269988275e078d1247b7013648b7a55e3701b5cbe7e7a52fb48d191489c3842",
+    "04_プログラム/scripts/jdrt_corrected_fixtures.py": "15520bc260a6f863345c11eec23d43d7e96a6b48461dc4acc171883af19c9a38",
+    "04_プログラム/scripts/jdrt_corrected_counterexamples.py": "1e5bdd0f298372a0956cc47c20434303a91ebb415beeac6a9b706cfe1ab16eaa",
+    "04_プログラム/scripts/jdrt_corrected_technical.py": "f2a32d583a4feff632bd674c12bcbb96a2e935f870d63084efcda113758929bc",
+    "06_研究結果/jdrt/goal_20261017/G4_正式検証器_表会計候補試験.py": "037683fc5d876eb9c532e6dc8a5cc68cbad8d375ddc2dd002e3a803525f93fb3",
+    ".agents/skills/joso-jdrt-runner/scripts/realtime_choice_cell.py": "658f23199a47ef0e870bb065125254f56e31c539d9789f28a47f3dbba86c1495"
+  },
+  "technical_ready": false,
+  "simulation_started": false
+}

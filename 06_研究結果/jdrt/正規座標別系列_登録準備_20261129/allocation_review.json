@@ -1,0 +1,83 @@
+{
+  "status": "ALLOCATION_REVIEW_PASS",
+  "manifest_sha256": "ae601e7e6209a4640552c2c9e715ad5c8124b8bf96259b3f228ad8d118063a9e",
+  "household_size": 2.3,
+  "household_totals": {
+    "population": 19366,
+    "households": 8420,
+    "non_owner_households": 1263,
+    "car_households": 7157
+  },
+  "rate": 0.15,
+  "rebalance_vehicle_count": 6,
+  "rebalance_donor_origin_count": 2,
+  "old_max_occupancy": 4,
+  "city": {
+    "population": 19366,
+    "modes": {
+      "car": 16461,
+      "walk": 2905
+    },
+    "types": {
+      "type1": 11770,
+      "type2": 4691,
+      "type3": 2077,
+      "type4": 828
+    },
+    "vehicles": 7157,
+    "occupancy_histogram": {
+      "1": 13,
+      "2": 4990,
+      "3": 2148,
+      "4": 6
+    }
+  },
+  "in_domain": {
+    "population": 10647,
+    "modes": {
+      "car": 9050,
+      "walk": 1597
+    },
+    "types": {
+      "type1": 6402,
+      "type2": 2648,
+      "type3": 1126,
+      "type4": 471
+    },
+    "vehicles": 3930,
+    "occupancy_histogram": {
+      "1": 7,
+      "2": 2727,
+      "3": 1195,
+      "4": 1
+    }
+  },
+  "outside_domain": {
+    "population": 8719,
+    "modes": {
+      "car": 7411,
+      "walk": 1308
+    },
+    "types": {
+      "type1": 5368,
+      "type2": 2043,
+      "type3": 951,
+      "type4": 357
+    },
+    "vehicles": 3227,
+    "occupancy_histogram": {
+      "1": 6,
+      "2": 2263,
+      "3": 953,
+      "4": 5
+    }
+  },
+  "v7_config_sha256": "6810205a068d44c4f4deb097032bc335b27f81a333e077c766c7b18cdc2c4882",
+  "local_v7_input_directory_present": false,
+  "local_v7_input_file_count": 0,
+  "dynamic_direct_files_in_fixed_reference": [
+    "bounded.net.xml",
+    "hazard.csv",
+    "terminals.csv"
+  ]
+}

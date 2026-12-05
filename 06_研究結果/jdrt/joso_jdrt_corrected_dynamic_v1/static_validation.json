@@ -1,0 +1,34 @@
+{
+  "status": "STATIC_VALIDATION_PASS",
+  "registration_id": "joso_jdrt_corrected_dynamic_v1",
+  "technical_ready": false,
+  "simulation_started": false,
+  "input_manifest_sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d",
+  "artifacts": 24,
+  "cells": 70,
+  "cell_types": 14,
+  "baseline_cells": 10,
+  "seeds": [
+    23423,
+    42,
+    1,
+    7,
+    101
+  ],
+  "locations": 259,
+  "unconnected_origins": 1,
+  "people_by_type": {
+    "type1": 6402,
+    "type2": 2648,
+    "type3": 1126,
+    "type4": 471
+  },
+  "population_counts": {
+    "origins": 151,
+    "people": 10647,
+    "excluded_people": 8719,
+    "assigned_vehicles": 3930
+  },
+  "depot_edge": "11531#5",
+  "isolated_regeneration_sha_match": true
+}

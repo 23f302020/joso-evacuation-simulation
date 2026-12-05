@@ -1,0 +1,90 @@
+{
+  "registration_id": "joso_jdrt_corrected_dynamic_v1",
+  "series_id": "joso_jdrt_corrected_dynamic_v1",
+  "protocol": "realtime_choice_corrected_v1",
+  "status": "DRAFT_DYNAMIC_REGISTRATION",
+  "prepared_on_jst": "2026-11-29",
+  "formal_registration_applied": false,
+  "technical_ready": false,
+  "simulation_authorized": false,
+  "simulation_started": false,
+  "scope": "70-cell corrected-series design, inputs and offline runtime binding",
+  "config": {
+    "path": "04_プログラム/config/jdrt_realtime_choice_corrected_v1.json",
+    "sha256": "c476da06638fe20d158c4b210d9ebdac42316b6e0b07fcdaf22363b6c10a8415"
+  },
+  "config_sha256": "c476da06638fe20d158c4b210d9ebdac42316b6e0b07fcdaf22363b6c10a8415",
+  "input_manifest": {
+    "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/inputs/registered01/manifest.json",
+    "sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d"
+  },
+  "input_manifest_sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d",
+  "static_registration": {
+    "ledger": "06_研究結果/jdrt/JDRT_正規座標別系列_静的入力台帳.jsonl",
+    "dataset_id": "joso_jdrt_corrected_static_20261129_v1",
+    "manifest": {
+      "path": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_corrected_coordinates_static_build02/manifest.json",
+      "sha256": "ae601e7e6209a4640552c2c9e715ad5c8124b8bf96259b3f228ad8d118063a9e"
+    }
+  },
+  "pap": {
+    "path": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v1.md",
+    "sha256": "6fbbe7a6574dfa8de1b75ae7a6eac58999383115773b0b2f0c9f795bb244cc3e"
+  },
+  "parameter_registry": {
+    "path": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v1.md",
+    "sha256": "64236779626d4770a50055114b8672720dbca2820528b4e0759bf1351e25dc48"
+  },
+  "cells": {
+    "path": "04_プログラム/config/jdrt_realtime_choice_corrected_v1_cells.json",
+    "sha256": "3c6ff8213cbed561c55b9b4c1bfcaae4aa3e2ada575e7504eafa50ec6fa90178"
+  },
+  "cell_count": 70,
+  "cell_types": 14,
+  "baseline_cells": 10,
+  "seeds": [
+    23423,
+    42,
+    1,
+    7,
+    101
+  ],
+  "first_cell": "corr_fixed_reference_r0_seed23423",
+  "last_cell": "corr_facility_first_u50_r2p0_seed101",
+  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1",
+  "records": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1",
+  "implementation_sha256": {
+    "04_プログラム/scripts/jdrt_corrected_runtime.py": "e3ffb1c7c1ea4000dc20815612966a31177d1b1b18afd17d2a5b8038b5ed455b",
+    "04_プログラム/scripts/jdrt_corrected_executor.py": "a9ab5550f7880c0833b0fedfef778aff70c765de534644f9fe1a440a34c557fd",
+    "04_プログラム/scripts/jdrt_corrected_run_validate.py": "e25c2d19ebfa03710f21df226b67a335593845779daf29f1949d3f2946b407e3",
+    "04_プログラム/scripts/jdrt_corrected_ops.py": "46b47f740b4c27976e718cea4dd9b84cb457d0892cc9455d7c1f9b75736fe8ff",
+    "04_プログラム/scripts/jdrt_corrected_dynamic_inputs.py": "3cd9f047be7448a88b82601d5c799759c14908f1d85203937a3b735bcc59eacb",
+    "04_プログラム/scripts/jdrt_realtime_choice.py": "81b30f5bda10f9c91856bd67ad7651e697686a5daf8c3c788ad64f2f69792be7",
+    "04_プログラム/scripts/jdrt_realtime_choice_validate.py": "ae176a13b8c4705634302be97dc956e34493dba23c4af1659df081d5f1c6786c",
+    "04_プログラム/scripts/jdrt_realtime_choice_inputs.py": "1142bcc552bcf41de5238a551ba498867856b1855e70b40b966303a5058e1182",
+    "04_プログラム/scripts/jdrt_choice_policy.py": "f67811982026bb83944628fabe10844c62eb665809058a4a7c8ca30296a098c7",
+    "04_プログラム/scripts/jdrt_choice_toolchain.py": "97cd450b34d1804ecc3c7ca4b894d5125cebf00bca8ae8662dc326a5756b24f2",
+    "04_プログラム/scripts/jdrt_choice_fixtures.py": "6fe022850ace1acadd2d580cee125831c2c8781edcfab28151d676f0968807c6",
+    "04_プログラム/scripts/jdrt/full_run.py": "e269988275e078d1247b7013648b7a55e3701b5cbe7e7a52fb48d191489c3842"
+  },
+  "evidence": [
+    {
+      "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/static_validation.json",
+      "sha256": "5e09dbf1437faf0ec6b7fdf629bfe023cb05448a272739d1056e48c8ff78d023"
+    },
+    {
+      "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/runtime_binding_validation.json",
+      "sha256": "998bca6b71d76111e31069a17827dd80b12d7c319a3e826a3c4188d973d62f60"
+    },
+    {
+      "path": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/verify_runtime_binding.py",
+      "sha256": "b11ebe9ccffedd77ff39e07033d8e7b8ec0fdd4f6c050d92e515a5477e802ebe"
+    }
+  ],
+  "required_before_execution": {
+    "registration_confirmation": true,
+    "native_technical_execution_permission": true,
+    "series_local_technical_fixture_smoke_preflight_record_transaction": true,
+    "core_requires_current_ready": true
+  }
+}
