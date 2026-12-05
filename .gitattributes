@@ -1,1 +1,6 @@
 *.py text eol=lf
+
+# 事前登録のSHAを保つため、改行を変換せず元のバイト列のまま保存する（2026-12-05）
+03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v1.md -text
+03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v1.md -text
+06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/static_validation.json -text
