@@ -3,6 +3,8 @@
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
+import tempfile
+from types import SimpleNamespace
 import json
 from pathlib import Path
 import shutil
@@ -31,6 +33,8 @@ class ExtensionOpsTest(unittest.TestCase):
         cls.root = cls.data.root
         cls.parent = cls.data.parent
         cls.data.copy(Path(ext.__file__), ext.OPS_IMPLEMENTATION)
+        for name in ext._DEPTH_IMPLEMENTATION:
+            cls.data.copy(t4.PROJECT / 'scripts' / Path(name).name, name)
         cls.make_depth()
 
     @classmethod
@@ -196,10 +200,32 @@ class ExtensionOpsTest(unittest.TestCase):
             self.addCleanup(shutil.rmtree, directory, True)
         reports.mkdir()
         f_path, s_path = reports / 'f.json', reports / 's.json'
-        for batch, path in ((fixture, f_path), (smoke, s_path)):
+        proofs = {}
+        for purpose, batch, path, run_id in (('fixture', fixture, f_path, 'f_c01'),
+                                             ('smoke', smoke, s_path, 's_s01')):
             batch.parent.mkdir(parents=True)
             t4.write_json(batch, {'status': 'COMPLETED', 'validations': [path.relative_to(self.root).as_posix()]})
-        t4.write_json(f_path, {ext.DEPTH_GATE: {'status': 'PASS'}})
+            folder = ext.technical.output_directory(binding, run_id, purpose)
+            folder.mkdir(parents=True)
+            self.addCleanup(shutil.rmtree, folder.parent if purpose == 'fixture' else folder, True)
+            inputs = binding.inputs
+            parameter = binding.parameter_path
+            if purpose == 'fixture':
+                inputs = folder.parent / 'fixture_inputs'
+                inputs.mkdir()
+                parameter = inputs / 'fixture_parameters.json'
+                t4.write_json(parameter, binding.parameters)
+                t4.write_json(inputs / 'manifest.json', {'fixture_case': 'walk_reroute'})
+            identity = dict(run_id=run_id, purpose=purpose, implementation_sha256=binding.implementation,
+                            input_manifest_sha256=t4.sha(inputs / 'manifest.json'))
+            manifest = folder / 'manifest.json'
+            t4.write_json(manifest, dict(identity, status='COMPLETED',
+                                         registration_id=binding.parameters['registration_id'],
+                                         input_directory=inputs.relative_to(self.root).as_posix(),
+                                         parameter_path=parameter.relative_to(self.root).as_posix()))
+            identity['manifest_sha256'] = t4.sha(manifest)
+            proofs[purpose] = dict(identity, status='PASS', **{ext.DEPTH_GATE: dict(identity, status='PASS')})
+        t4.write_json(f_path, proofs['fixture'])
         with patch.object(ext.technical, 'prepare_ready', return_value={'status': 'READY'}) as ready:
             for report in (None, {}, {ext.DEPTH_GATE: {'status': 'FAIL'}}):
                 if report is not None:
@@ -210,7 +236,20 @@ class ExtensionOpsTest(unittest.TestCase):
                 self.assertEqual(self.data.snapshot(), before)
             ready.assert_not_called()
             self.native.assert_not_called()
-            t4.write_json(s_path, {ext.DEPTH_GATE: {'status': 'PASS'}})
+            smoke_proof = proofs['smoke']
+            for key, value in (('run_id', 'another_run'), ('implementation_sha256', {}),
+                               ('input_manifest_sha256', '0' * 64)):
+                with self.subTest(key=key):
+                    t4.write_json(s_path, dict(smoke_proof, **{
+                        ext.DEPTH_GATE: dict(smoke_proof[ext.DEPTH_GATE], **{key: value})}))
+                    result = self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=1)
+                    self.assertEqual(result['missing_gate'], ext.DEPTH_GATE)
+            forged = dict(smoke_proof, input_manifest_sha256='0' * 64, **{
+                ext.DEPTH_GATE: dict(smoke_proof[ext.DEPTH_GATE], input_manifest_sha256='0' * 64)})
+            t4.write_json(s_path, forged)
+            self.assertFalse(ext._depth_gate_passes(binding, forged, forged[ext.DEPTH_GATE], 'smoke'))
+            ready.assert_not_called()
+            t4.write_json(s_path, smoke_proof)
             self.assertEqual(self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's')['status'], 'READY')
             ready.assert_called_once()
             no_gate = dict(binding.parameters, acceptance_gates={})
@@ -320,3 +359,108 @@ class ExtensionOpsTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DepthOpsWiringTest(unittest.TestCase):
+    cli = ExtensionOpsTest.cli
+
+    def setUp(self):
+        self.root = self.enterContext(t4.inputs.jdrt_ext_depth_series._temporary_directory(tempfile.gettempdir()))
+        cfg = t4.read(PROJECT / 'config/jdrt_realtime_choice_corrected_v1.json')
+        self.parent = object()
+        self.bindings = {}
+        for arm in ('base', 'depth'):
+            workspace = self.root / arm
+            self.bindings[arm] = SimpleNamespace(parameters=dict(cfg, arm=arm), workspace=workspace,
+                                                 implementation={'depth.py': 'a' * 64})
+        for module in (ext.corrected, ext.technical, ext.validation, t4.corrected_inputs):
+            self.enterContext(patch.object(module, 'ROOT', self.root))
+        self.enterContext(patch.object(ext, 'load_ext_binding', side_effect=lambda arm, **_: self.bindings[arm]))
+        self.enterContext(patch.object(ext, 'ext_technical_binding', side_effect=lambda binding: binding))
+        self.enterContext(patch.object(ext, 'ext_authorization', side_effect=lambda base, binding, scope: binding))
+        for name in ('_require_isolated', '_check_write_paths', 'require_parent_idle'):
+            self.enterContext(patch.object(ext, name))
+        self.enterContext(patch.object(ext.technical, 'smoke_plan', return_value=[]))
+        self.native = self.enterContext(patch.object(ext.technical, 'resolve_choice_toolchain', autospec=True))
+
+    def test_depth_plan_has_all_cases_and_writes_nothing(self):
+        before = list(self.root.rglob("*"))
+        plan = self.cli('depth', 'plan')
+        expected = (*ext.depth_fixtures.parent.CASES, *ext.depth_fixtures.EXT_CASES)
+        self.assertEqual([row['case'] for row in plan['fixtures']], list(expected))
+        self.assertEqual(len(plan['fixtures']), 32 + len(ext.depth_fixtures.EXT_CASES))
+        self.assertFalse(plan['simulation_started'])
+        self.assertEqual(list(self.root.rglob("*")), before)
+        self.native.assert_not_called()
+
+    def test_validate_routes_only_depth_to_child_validator(self):
+        for arm in ('depth', 'base'):
+            binding = self.bindings[arm]
+            with patch.object(ext.depth_validate, 'validate_depth_run', return_value={'status': 'PASS'}) as depth, \
+                 patch.object(ext.validation, 'validate_run', return_value={'status': 'PASS'}) as parent:
+                self.assertEqual(self.cli(arm, 'validate', '--run-id', 'a')['status'], 'PASS')
+                called, unused = (depth, parent) if arm == 'depth' else (parent, depth)
+                called.assert_called_once_with(binding, 'a', 'core')
+                unused.assert_not_called()
+
+    def test_depth_batch_dispatch_restores_parent_interfaces(self):
+        originals = ext.technical.fixtures, ext.technical.fixture_plan, ext.technical.validation
+
+        def batch(binding, kind, run_id):
+            self.assertIs(ext.technical.fixtures.prepare, ext.depth_fixtures.prepare_ext)
+            self.assertIs(ext.technical.fixtures.write_geometry, ext.depth_fixtures.write_geometry_ext)
+            self.assertIs(ext.technical.fixtures.reference.evaluate, ext.depth_fixtures.evaluate)
+            self.assertIs(ext.technical.validation.validate_run, ext.depth_validate.validate_depth_run)
+            self.assertIs(ext.technical.fixture_plan, ext.depth_fixtures.batch_plan)
+            for nested_arm in ('base', 'depth'):
+                with ext._use_batch(nested_arm):
+                    expected = originals[0] if nested_arm == 'base' else ext.depth_fixtures
+                    self.assertIs(ext.technical.fixtures, expected)
+                self.assertIs(ext.technical.fixtures, ext.depth_fixtures)
+            self.assertIs(binding, self.bindings['depth'])
+            if kind == 'fixture':
+                raise RuntimeError('fake batch failure')
+            return {'status': 'COMPLETED'}
+
+        with patch.object(ext, 'executor_for'), patch.object(ext.technical, 'execute_batch', side_effect=batch):
+            for kind in ('smoke', 'fixture', 'smoke'):
+                self.cli('depth', kind, '--run-id', 'a', code=2 if kind == 'fixture' else 0)
+                self.assertEqual((ext.technical.fixtures, ext.technical.fixture_plan,
+                                  ext.technical.validation), originals)
+
+    def test_gate_binds_nested_identity_to_current_fixture_or_smoke(self):
+        workspace = self.bindings['depth'].workspace
+        inputs = workspace / 'inputs'
+        inputs.mkdir(parents=True)
+        parameter = workspace / 'cfg.json'
+        registration = 'child'
+        t4.write_json(inputs / 'manifest.json', {'role': 'smoke'})
+        binding = SimpleNamespace(workspace=workspace, inputs=inputs, parameter_path=parameter,
+                                  implementation=self.bindings['depth'].implementation,
+                                  input_manifest_sha256=t4.sha(inputs / 'manifest.json'),
+                                  parameters={'registration_id': registration})
+        for purpose in ('fixture', 'smoke'):
+            with self.subTest(purpose=purpose):
+                folder = ext.technical.output_directory(binding, 'sample', purpose)
+                folder.mkdir(parents=True)
+                source, cfg = inputs, parameter
+                if purpose == 'fixture':
+                    source = folder.parent / 'fixture_inputs'
+                    source.mkdir()
+                    cfg = source / 'fixture_parameters.json'
+                    t4.write_json(cfg, {})
+                    t4.write_json(source / 'manifest.json', {'role': 'fixture'})
+                identity = dict(run_id='sample', purpose=purpose, implementation_sha256=binding.implementation,
+                                input_manifest_sha256=t4.sha(source / 'manifest.json'))
+                manifest = folder / 'manifest.json'
+                t4.write_json(manifest, dict(identity, registration_id=registration, status='COMPLETED',
+                                             input_directory=source.relative_to(self.root).as_posix(),
+                                             parameter_path=cfg.relative_to(self.root).as_posix()))
+                audit = dict(identity, status='PASS', manifest_sha256=t4.sha(manifest))
+                report = dict(audit)
+                self.assertTrue(ext._depth_gate_passes(binding, report, audit, purpose))
+                for key, value in (('run_id', 'foreign'), ('implementation_sha256', {}),
+                                   ('input_manifest_sha256', '0' * 64)):
+                    self.assertFalse(ext._depth_gate_passes(binding, report, dict(audit, **{key: value}), purpose))
+                t4.write_json(source / 'manifest.json', {'role': 'changed'})
+                self.assertFalse(ext._depth_gate_passes(binding, report, audit, purpose))

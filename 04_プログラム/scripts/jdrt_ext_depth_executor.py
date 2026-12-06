@@ -33,7 +33,7 @@ from scripts.jdrt_ext_depth_control import (
     WalkSpeedCapError, tick_reference_edge, verify_walk_depth_speed, walk_speed_cap_event, walking_cap,
 )
 # EXT-HOOK:series-import
-from scripts.jdrt_ext_depth_speed import DepthSeries
+from scripts import jdrt_ext_depth_fixtures, jdrt_ext_depth_speed
 # EXT-HOOK:family-import
 from scripts.jdrt_ext_params import EXTENSION_FAMILY
 
@@ -58,8 +58,6 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None,
     depth_settings = verify_walk_depth_speed(binding.parameters)
     planned_cell, run_dir, pedestrian_options = prepare_run(binding, cell_id, run_id, purpose)
     require_execution_authorization(binding)
-    # EXT-HOOK:depth-input
-    depth_series = DepthSeries(binding.inputs / depth_settings['edge_depth_series'])
     parameters, directory, input_manifest = binding.parameters, binding.inputs, binding.input_manifest
     parameter_path = binding.parameter_path
     if purpose == 'fixture':
@@ -87,6 +85,10 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None,
                 raise ValueError('Fixture artifact SHA mismatch: ' + name)
     elif fixture_directory is not None:
         raise ValueError('Fixture inputs cannot enter core or smoke runs')
+    # EXT-HOOK:depth-input
+    depth_series = jdrt_ext_depth_speed.DepthSeries(
+        jdrt_ext_depth_fixtures.fixture_depth_path(directory, input_manifest)
+        if purpose == 'fixture' else binding.inputs / depth_settings['edge_depth_series'])
     cell = planned_cell if purpose != 'fixture' else next(
         (c for c in parameters['cells'] if c['cell_id'] == cell_id), None)
     if cell is None:

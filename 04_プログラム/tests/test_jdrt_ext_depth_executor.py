@@ -20,6 +20,7 @@ from tests.test_jdrt_ext_depth_control import PROJECT, STAGING, depth_settings, 
 
 from scripts import jdrt_ext_depth_executor as executor
 from scripts.jdrt_ext_depth_control import WalkSpeedCapError
+from scripts.jdrt_ext_depth_series import _temporary_directory
 from scripts.jdrt_ext_depth_speed import limit_depth_m, speed_factor
 from scripts.jdrt_ext_params import EXTENSION_FAMILY
 
@@ -43,7 +44,7 @@ ALLOWED_HOOKS = {
     'control-import': Hook(33, '純粋関数と例外を読み込む',
         digest='41da5fc3ffe05bac0f05c40b112a4131faa77ec7699c8f14875da928b32d620e'),
     'series-import': Hook(33, '水深 CSV の読み手を読み込む',
-        digest='fbcf8179f22545c02ba077ad398f81567bc5eb78a80a00ef70076b8b33d2f10b'),
+        digest='a65db9fe03d76b93705a4a07ba37d86095d5e0854baaf81de7db0ff2699edcb2'),
     'family-import': Hook(33, '子系列の識別子を読み込む',
         digest='f159e8e8281c6c80dae7aa54de3cd04b9c8b22144838c0e8d6a34f9ddf00c53f'),
     'child-binding': Hook(43, '親へのフォールバックを子 binding の必須検査に替える', replacement=(
@@ -55,8 +56,8 @@ ALLOWED_HOOKS = {
         raise ValueError('A depth extension binding is required')""")),
     'depth-settings': Hook(44, '子の歩行速度設定を検査する',
         digest='061cdf7303c6e8734cae1ddb1417afe18cfa14468d2c9e908e280b9d577967f9'),
-    'depth-input': Hook(46, '認可後に binding の水深 CSV を一度だけ読む',
-        digest='e11240581d2d061f79a97fdca4e24cb7cae210a8aa2e84ef49604786e00996ee'),
+    'depth-input': Hook(73, 'fixture の水深は検証済みの入力先から、それ以外は binding から一度だけ読む',
+        digest='de925b3d442ce768284862c1d383e18216ee59be5f00e248ab81a25896b9da83'),
     'cap-state': Hook(325, '直近に指示した上限を歩行者ごとに保持する',
         digest='ef428f246701287bac46a1c87707094f71b5b98e4e0ea536bb1506840c114727'),
     'compute-cap': Hook(361, '適用対象の上限とイベントを計算する',
@@ -183,6 +184,41 @@ class HookDiffTest(unittest.TestCase):
 
 
 class ExecutorTest(unittest.TestCase):
+    def test_fixture_depth_is_checked_and_read_once_from_its_own_directory(self):
+        root = self.enterContext(_temporary_directory(tempfile.gettempdir()))
+        folder = root / 'child/technical/run/fixture_inputs'
+        folder.mkdir(parents=True)
+        series = 'joso_jdrt_ext_v1_depth'
+        cfg = dict(arm='depth', extension_family=EXTENSION_FAMILY, series_id=series,
+                   registration_id=series, workspace='child', execution={},
+                   native_diagnostic_observation_contract={},
+                   population={'walk_depth_speed': depth_settings()})
+        parameter = folder / 'fixture_parameters.json'
+        parameter.write_text(json.dumps(dict(cfg, protocol='realtime_choice_fixture_v1')), encoding='utf-8')
+        graphs = folder / 'graphs.json'
+        graphs.write_text('{"pedestrian":{"nodes":{"long":{}}}}', encoding='utf-8')
+        fixtures = executor.jdrt_ext_depth_fixtures
+        manifest = dict(fixture_case='walk_budget', research_adoption_permitted=False, source_sha256={},
+                        artifacts={graphs.name: executor.sha(graphs)})
+        (folder / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+        path = folder / 'edge_depth_series.csv'
+        path.write_bytes(fixtures._prepared_depth_csv('walk_budget', folder))
+        binding = SimpleNamespace(parameters=cfg, inputs=root / 'registered', input_manifest={},
+                                  parameter_path=root / 'child.json')
+        with patch.object(executor, 'ROOT', root), patch.object(executor, 'prepare_run', return_value=(None, None, None)), \
+             patch.object(executor, 'require_execution_authorization'), \
+             patch.object(executor.jdrt_ext_depth_speed, 'DepthSeries', side_effect=RuntimeError('stop before native run')) as depth:
+            with self.assertRaisesRegex(ValueError, 'must be isolated'):
+                executor.run('fixture_walk_budget', 'run', 'fixture', fixture_directory=binding.inputs, binding=binding)
+            depth.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'stop before native run'):
+                executor.run('fixture_walk_budget', 'run', 'fixture', fixture_directory=folder, binding=binding)
+            depth.assert_called_once_with(path)
+            path.write_bytes(path.read_bytes() + b'\n')
+            with self.assertRaisesRegex(ValueError, 'CSV SHA'):
+                executor.run('fixture_walk_budget', 'run', 'fixture', fixture_directory=folder, binding=binding)
+            depth.assert_called_once()
+
     def test_rejects_missing_or_wrong_binding_before_preparing_run(self):
         invalid = (None, SimpleNamespace(parameters={}),
                    SimpleNamespace(parameters={'extension_family': EXTENSION_FAMILY, 'arm': 'base'}))

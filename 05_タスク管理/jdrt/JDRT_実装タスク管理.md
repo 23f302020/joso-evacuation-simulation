@@ -869,3 +869,10 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] `04_プログラム/scripts/jdrt_ext_depth_validate.py`・`tests/test_jdrt_ext_depth_validate.py`（22 件合格、検査を一つずつ無効化すると反例試験が落ちることを確認）。親の `walk_speed_contract` を `with` の中だけ緩め（指示値＝type 最大値かつ 0＜指示値≤登録速度、他は親と同一）、別監査 `audit_depth_speed_cap`（指示値＝登録速度×f(h)、更新契機の漏れ、観測速度、閉鎖済み・h≥h_c の上限なし、`walk_plan` との一致、run・実装 SHA・入力 manifest SHA への結び付け）を行い、子の `validation_reports/` に新規ファイルで保存。
 - 未接続（T8 で配線）：ops の `validate` と技術バッチ（fixture・smoke）が depth arm で `validate_depth_run` を呼ぶ配線、運用側でゲートを読むときのネストした識別情報の再照合。未確認：実 SUMO・実 TraCI、T5 の既存試験は本セッションでは再実行済み（後述の全試験で確認）。
 - T8 で決めること（QUESTIONS）：fixture の水深系列の置き場所とエッジ ID 対応、`walk_short_*` が要求する「getter が指示値を厳密に下回る」条件を満たす水深・factor、適用対象の歩行が無い run の扱い、R2 の実証例の最小件数。
+
+## 2026-12-06 S5 T8 EX-02 の fixture（オフライン生成）と検査器の配線
+
+- [x] `04_プログラム/scripts/jdrt_ext_depth_fixtures.py` を新規、`jdrt_ext_depth_executor.py`（fixture 時は `fixture_directory/edge_depth_series.csv` を読む。フック数は増やさず AST 許可表を更新）・`jdrt_ext_ops.py`（depth arm の `validate`・技術バッチの検査器と fixture を with の中だけ差し替え、offline plan、ゲートのネスト識別情報の再照合）・`jdrt_ext_depth_validate.py` を更新。試験：ext 全 13 モジュール 164 件合格（リポジトリで確認）。
+- 内容：親 32 ケースに水深 0 の水深系列 CSV、EX-02 専用 4 ケース＋R4 の失敗確認用 2 ケース＝計 36 件のオフライン計画と SHA。**実行は学校PC（未実施）。**
+- 重要（QUESTIONS 2）：親の `verify_preflight_receipt` は fixture のケース一覧を固定しているため、子の 34 件超を含む受領書は親の検査器のコードのままでは受け付けられない。T9（登録）で、親コードを変えずに子のケースと R4 の証跡を受領書へ結び付ける方法を決める必要がある。
+- 未確認（学校PC）：親 32 件の水深 0 での同判定、専用ケースの内部エッジ・300 秒格子の更新、R4 の実行証跡の扱い。

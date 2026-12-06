@@ -89,7 +89,7 @@ class AuditTests(unittest.TestCase):
     def setUp(self):
         # mkdtemp uses restrictive ACLs on this Windows runtime. A tempfile
         # supplies the name while mkdir inherits the out/ ACL.
-        with tempfile.NamedTemporaryFile(dir=OUT) as name:
+        with tempfile.NamedTemporaryFile() as name:
             root = Path(name.name)
         root.mkdir()
         self.addCleanup(self._remove_tree, root)
@@ -151,7 +151,11 @@ class AuditTests(unittest.TestCase):
             config_sha = save_json(parameter, self.cfg)
             hazard = run_inputs / 'hazard.csv'
             hazard.write_bytes(self.hazard_path.read_bytes())
-            input_sha = save_json(run_inputs / 'manifest.json', dict(artifacts={'hazard.csv': parent.file_sha(hazard)}))
+            depth = run_inputs / self.depth_path.name
+            depth.write_bytes(self.depth_path.read_bytes())
+            input_sha = save_json(run_inputs / 'manifest.json', dict(
+                fixture_case='depth_edge_and_internal',
+                artifacts={path.name: parent.file_sha(path) for path in (depth, hazard)}))
         (self.run / 'events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in self.events), encoding='utf-8')
         with gzip.open(self.run / 'actor_observations.csv.gz', 'wt', encoding='utf-8', newline='') as stream:
             writer = csv.writer(stream)
@@ -245,20 +249,27 @@ class AuditTests(unittest.TestCase):
         self.events[0]['enforced_stage_speed_mps'] = 0.9
         self.rejected('plan_cap')
 
-    def test_fixture_reads_hazard_from_fixture_and_depth_from_child(self):
+    def test_fixture_reads_hazard_and_depth_from_fixture(self):
         self.purpose = 'fixture'
         self.run = self.workspace / 'technical' / 'run-a' / 'execution'
         self.run.mkdir(parents=True)
         self.write_run()
-        # The run uses fixture hazard, so a different bound base hazard is irrelevant.
+        # Different registered depths and closures may not affect the fixture.
         self.hazard_path.write_text('edge_id,mode,closure_sec\nb,pedestrian,0\n', encoding='utf-8')
         base = json.loads((self.inputs / 'manifest.json').read_text(encoding='utf-8'))
         base['artifacts']['hazard.csv'] = parent.file_sha(self.hazard_path)
+        write_depths(self.depth_path, a=(0.6, 0.6), b=(0.6, 0.6))
+        base['artifacts'][self.depth_path.name] = parent.file_sha(self.depth_path)
         digest = save_json(self.inputs / 'manifest.json', base)
         self.binding = replace(self.binding, input_manifest_sha256=digest)
         report = validate.audit_depth_speed_cap(self.binding, 'run-a', 'fixture')
         self.assertEqual(report['status'], 'PASS', report)
         self.assertNotEqual(report['input_manifest_sha256'], digest)
+        fixture_depth = self.run.parent / 'fixture_inputs' / self.depth_path.name
+        fixture_depth.write_bytes(self.depth_path.read_bytes())
+        rejected = validate.audit_depth_speed_cap(self.binding, 'run-a', 'fixture')
+        self.assertEqual(rejected['status'], 'INVALID')
+        self.assertFalse(rejected['checks']['bound_evidence'])
 
     def test_run_manifest_identity(self):
         for key, wrong in {'run_id': 'run-b', 'implementation_sha256': {'executor.py': 'b' * 64},

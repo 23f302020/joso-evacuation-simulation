@@ -14,6 +14,7 @@ from threading import RLock
 from uuid import uuid4
 
 from scripts.jdrt_ext_depth_control import verify_walk_depth_speed
+from scripts.jdrt_ext_depth_fixtures import fixture_depth_sha
 from scripts.jdrt_ext_depth_speed import DepthSeries, _STEP_SEC, limit_depth_m, speed_cap
 from scripts.jdrt_ext_params import DEPTH_GATE, EXTENSION_FAMILY
 
@@ -251,11 +252,12 @@ def audit_depth_speed_cap(binding, run_id, purpose):
     try:
         settings = verify_walk_depth_speed(binding.parameters)
         depth_name = settings['edge_depth_series']
-        depth_path, hazard_path = binding.inputs / depth_name, inputs / 'hazard.csv'
+        depth_path, hazard_path = inputs / depth_name, inputs / 'hazard.csv'
+        depth_sha = fixture_depth_sha(inputs, source) if purpose == 'fixture' else base['artifacts'][depth_name]
         evidence = {manifest_path: report['manifest_sha256'], parameter: manifest['parameter_sha256'],
                     inputs / 'manifest.json': report['input_manifest_sha256'],
                     binding.inputs / 'manifest.json': binding.input_manifest_sha256,
-                    depth_path: base['artifacts'][depth_name], hazard_path: source['artifacts']['hazard.csv'],
+                    depth_path: depth_sha, hazard_path: source['artifacts']['hazard.csv'],
                     **{folder / name: manifest['output_sha256'][name] for name in _OUTPUTS}}
         if any(parent.file_sha(path) != digest for path, digest in evidence.items()):
             raise ValueError('Depth audit evidence SHA differs before replay')

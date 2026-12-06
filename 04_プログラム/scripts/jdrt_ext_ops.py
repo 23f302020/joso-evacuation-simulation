@@ -8,18 +8,24 @@ from importlib import import_module
 from io import BytesIO
 import json
 from threading import RLock
+from types import SimpleNamespace
 
 from scripts import jdrt_corrected_executor as executor
 from scripts import jdrt_corrected_ops as ops
 from scripts import jdrt_corrected_run_validate as validation
 from scripts import jdrt_corrected_runtime as corrected
 from scripts import jdrt_corrected_technical as technical
+from scripts import jdrt_ext_depth_fixtures as depth_fixtures
+from scripts import jdrt_ext_depth_validate as depth_validate
 from scripts.jdrt_ext_params import ARM_OVERRIDES, DEPTH_GATE, EXTENSION_FAMILY
 from scripts.jdrt_ext_runtime import EXT_IMPLEMENTATION, load_ext_binding
 
 
 OPS_IMPLEMENTATION = '04_プログラム/scripts/jdrt_ext_ops.py'
 _DEPTH_EXECUTOR = 'scripts.jdrt_ext_depth_executor'
+_DEPTH_IMPLEMENTATION = tuple('04_プログラム/scripts/jdrt_ext_depth_' + name + '.py'
+                              for name in ('control', 'executor', 'fixtures', 'validate'))
+_PARENT_FIXTURE_PLAN = technical.fixture_plan
 _RUN_LOCK = RLock()
 
 
@@ -44,6 +50,8 @@ def ext_technical_binding(base):
     arm = base.parameters.get('arm') if base is not None else None
     _require_child(arm, base)
     names = (*technical.EXTENSION, *EXT_IMPLEMENTATION, OPS_IMPLEMENTATION)
+    if arm == 'depth':
+        names += _DEPTH_IMPLEMENTATION
     implementation = dict(base.implementation)
     for name in names:
         digest = technical.sha(technical.project_path(name))
@@ -111,6 +119,26 @@ def _use_executor(run):
             ops.run, technical.run = previous
 
 
+@contextmanager
+def _use_batch(arm):
+    with _RUN_LOCK:
+        previous = technical.fixtures, technical.fixture_plan, technical.validation
+        if arm == 'depth':
+            technical.fixtures = depth_fixtures
+            technical.fixture_plan = depth_fixtures.batch_plan
+            # The parent validator still resolves its own validate_run normally.
+            technical.validation = SimpleNamespace(**(vars(validation) | {
+                'validate_run': depth_validate.validate_depth_run,
+            }))
+        elif technical.fixtures is depth_fixtures:
+            technical.fixtures, technical.fixture_plan, technical.validation = (
+                depth_fixtures.parent, _PARENT_FIXTURE_PLAN, validation)
+        try:
+            yield
+        finally:
+            technical.fixtures, technical.fixture_plan, technical.validation = previous
+
+
 class _GeometryBuffers(dict):
     """Directory interface used by the fixture XML writer."""
 
@@ -122,16 +150,46 @@ class _GeometryBuffers(dict):
 
 
 def _offline_plan(binding):
-    fixtures = technical.fixture_plan(binding, 'preview')
-    for item in fixtures:
-        geometry = _GeometryBuffers()
-        technical.fixtures.write_geometry(item['case'], geometry)
-        item['geometry'] = {name: sha256(stream.getvalue()).hexdigest()
-                            for name, stream in sorted(geometry.items())}
+    arm = binding.parameters['arm']
+    with _use_batch(arm):
+        if arm == 'depth':
+            fixtures = depth_fixtures.ext_plan(binding, 'preview')
+        else:
+            fixtures = technical.fixture_plan(binding, 'preview')
+            for item in fixtures:
+                geometry = _GeometryBuffers()
+                technical.fixtures.write_geometry(item['case'], geometry)
+                item['geometry'] = {name: sha256(stream.getvalue()).hexdigest()
+                                    for name, stream in sorted(geometry.items())}
     return {'status': 'OFFLINE_PLAN', 'fixtures': fixtures,
             'smokes': technical.smoke_plan(binding, 'preview'),
             'implementation_sha256': binding.implementation,
             'technical_ready': False, 'simulation_started': False}
+
+
+def _depth_gate_passes(binding, report, audit, purpose):
+    try:
+        run_id = report['run_id']
+        if (not isinstance(run_id, str) or report['status'] != 'PASS'
+                or report['purpose'] != purpose
+                or report['implementation_sha256'] != binding.implementation
+                or any(audit[key] != report[key] for key in
+                       ('run_id', 'purpose', 'implementation_sha256', 'input_manifest_sha256', 'manifest_sha256'))):
+            return False
+        folder = technical.output_directory(binding, run_id, purpose)
+        path = folder / 'manifest.json'
+        manifest = technical.read(path)
+        if (manifest['run_id'] != run_id or manifest['status'] != 'COMPLETED'
+                or manifest['purpose'] != purpose
+                or manifest['implementation_sha256'] != binding.implementation
+                or manifest['input_manifest_sha256'] != audit['input_manifest_sha256']
+                or technical.sha(path) != report['manifest_sha256']):
+            return False
+        _, inputs, _ = validation.run_context(binding, folder, manifest, purpose)
+        return (technical.sha(inputs / 'manifest.json') == audit['input_manifest_sha256']
+                and (purpose == 'fixture' or audit['input_manifest_sha256'] == binding.input_manifest_sha256))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def _unchecked_gate(binding, batches, gates):
@@ -161,6 +219,10 @@ def _unchecked_gate(binding, batches, gates):
                 audit = report.get(gate) if isinstance(report, dict) else None
                 if not isinstance(audit, dict) or audit.get('status') != 'PASS':
                     return gate
+                if gate == DEPTH_GATE and binding.parameters['arm'] == 'depth':
+                    purpose = 'fixture' if batch.is_relative_to(binding.workspace / 'technical') else 'smoke'
+                    if not _depth_gate_passes(binding, report, audit, purpose):
+                        return gate
     return None
 
 
@@ -173,14 +235,16 @@ def _preflight(base, binding, parent, fixture_id, smoke_id):
     if missing:
         return {'status': 'NOT_READY', 'missing_gate': missing, 'simulation_started': False}
     if not all(path.is_file() for path in batches):
-        return technical.prepare_ready(binding, fixture_id, smoke_id)
+        with _use_batch(binding.parameters['arm']):
+            return technical.prepare_ready(binding, fixture_id, smoke_id)
     binding = ext_authorization(base, binding, 'technical')
     with technical.record_helper().single_writer(binding.workspace):
         technical.require_idle(binding)
         missing = _unchecked_gate(binding, batches, added)
         if missing:
             return {'status': 'NOT_READY', 'missing_gate': missing, 'simulation_started': False}
-        return technical.prepare_ready(binding, fixture_id, smoke_id)
+        with _use_batch(binding.parameters['arm']):
+            return technical.prepare_ready(binding, fixture_id, smoke_id)
 
 
 def _check_write_paths(binding):
@@ -214,7 +278,8 @@ def _dispatch(args, parent_binding):
 
     _check_write_paths(binding)
     if command == 'validate':
-        return validation.validate_run(binding, args.run_id, args.purpose)
+        validate_run = depth_validate.validate_depth_run if args.arm == 'depth' else validation.validate_run
+        return validate_run(binding, args.run_id, args.purpose)
     if command == 'preflight':
         return _preflight(base, binding, parent_binding, args.fixture_id, args.smoke_id)
     authorized = ext_authorization(base, binding, 'core' if command in ('start-next', 'record') else 'technical')
@@ -232,7 +297,8 @@ def _dispatch(args, parent_binding):
         require_parent_idle(parent_binding)
         if command == 'start-next':
             return technical.start_core(authorized, args.run_id)
-        return technical.execute_batch(authorized, command, args.run_id)
+        with _use_batch(args.arm):
+            return technical.execute_batch(authorized, command, args.run_id)
 
 
 def main(argv=None, *, parent_binding=None):
