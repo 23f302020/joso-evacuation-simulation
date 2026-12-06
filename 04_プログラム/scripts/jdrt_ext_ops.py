@@ -1,0 +1,255 @@
+"""Operations and execution gates for one registered extension arm."""
+
+import argparse
+from contextlib import contextmanager
+from dataclasses import replace
+from hashlib import sha256
+from importlib import import_module
+from io import BytesIO
+import json
+from threading import RLock
+
+from scripts import jdrt_corrected_executor as executor
+from scripts import jdrt_corrected_ops as ops
+from scripts import jdrt_corrected_run_validate as validation
+from scripts import jdrt_corrected_runtime as corrected
+from scripts import jdrt_corrected_technical as technical
+from scripts.jdrt_ext_params import ARM_OVERRIDES, EXTENSION_FAMILY
+from scripts.jdrt_ext_runtime import EXT_IMPLEMENTATION, load_ext_binding
+
+
+DEPTH_GATE = 'depth_speed_cap_audit'
+OPS_IMPLEMENTATION = '04_プログラム/scripts/jdrt_ext_ops.py'
+_DEPTH_EXECUTOR = 'scripts.jdrt_ext_depth_executor'
+_RUN_LOCK = RLock()
+
+
+class DepthExecutorUnavailable(RuntimeError):
+    """The depth arm requires the T6 executor."""
+
+
+def _require_child(arm, binding):
+    corrected.check(isinstance(arm, str) and arm in ARM_OVERRIDES, f'Unsupported extension arm: {arm!r}')
+    name = f'jdrt_ext_v1_{arm}'
+    corrected.check(
+        binding is not None
+        and binding.parameter_path == corrected.ROOT / f'04_プログラム/config/{name}.json'
+        and binding.parameters.get('extension_family') == EXTENSION_FAMILY
+        and binding.parameters.get('arm') == arm
+        and binding.parameters.get('series_id') == binding.parameters.get('registration_id') == f'joso_{name}',
+        'A verified binding for the selected extension arm is required',
+    )
+
+
+def ext_technical_binding(base):
+    arm = base.parameters.get('arm') if base is not None else None
+    _require_child(arm, base)
+    names = (*technical.EXTENSION, *EXT_IMPLEMENTATION, OPS_IMPLEMENTATION)
+    implementation = dict(base.implementation)
+    for name in names:
+        digest = technical.sha(technical.project_path(name))
+        corrected.check(name not in implementation or implementation[name] == digest,
+                        f'Implementation changed after binding: {name}')
+        implementation[name] = digest
+    cfg = dict(base.parameters,
+               execution=dict(base.parameters['execution'], implementation_files=list(implementation)),
+               record_files=[technical.relative(base.records / name) for name in technical.RECORD_NAMES])
+    return replace(base, parameters=cfg, implementation=implementation,
+                   evidence_sources=base.evidence_sources | implementation.keys())
+
+
+def ext_authorization(base, binding, purpose):
+    arm = base.parameters.get('arm') if base is not None else None
+    _require_child(arm, base)
+    _require_child(arm, binding)
+    corrected.check(binding == ext_technical_binding(base), 'Extension technical binding differs from its base')
+    corrected.check(ops.formal_registration_current(binding), 'Extension formal registration does not match')
+    return technical.authorization(base, binding, purpose)
+
+
+def require_parent_idle(parent):
+    technical.require_idle(parent)
+    corrected.check(not any(technical.read(path)['status'] == 'RUNNING'
+                            for path in parent.workspace.glob('smoke/batches/*/manifest.json')),
+                    'Parent series already has an active or unresolved smoke batch')
+
+
+def _require_isolated(arm, binding, parent):
+    _require_child(arm, binding)
+    corrected.check(binding.parameter_path.resolve() != parent.parameter_path.resolve(),
+                    'Child configuration points to the parent configuration')
+    for child in (binding.workspace, binding.records):
+        actual = child.resolve()
+        corrected.check(actual == child and all(
+            not actual.is_relative_to(path.resolve()) and not path.resolve().is_relative_to(actual)
+            for path in (parent.workspace, parent.inputs, parent.records)),
+            'Child workspace or records overlap the parent binding')
+    for key, path in (('workspace', binding.workspace), ('record_directory', binding.records)):
+        corrected.check(technical.project_path(binding.parameters[key]) == path,
+                        f'Child {key} differs from its binding')
+
+
+def executor_for(arm):
+    corrected.check(arm in ARM_OVERRIDES, f'Unsupported extension arm: {arm!r}')
+    if arm != 'depth':
+        return executor.run
+    try:
+        return import_module(_DEPTH_EXECUTOR).run
+    except (ImportError, AttributeError) as error:
+        raise DepthExecutorUnavailable('The depth arm requires jdrt_ext_depth_executor.run (T6)') from error
+
+
+@contextmanager
+def _use_executor(run):
+    with _RUN_LOCK:
+        previous = ops.run, technical.run
+        ops.run = technical.run = run
+        try:
+            yield
+        finally:
+            ops.run, technical.run = previous
+
+
+class _GeometryBuffers(dict):
+    """Directory interface used by the fixture XML writer."""
+
+    def mkdir(self, *, parents, exist_ok):
+        pass
+
+    def __truediv__(self, name):
+        return self.setdefault(name, BytesIO())
+
+
+def _offline_plan(binding):
+    fixtures = technical.fixture_plan(binding, 'preview')
+    for item in fixtures:
+        geometry = _GeometryBuffers()
+        technical.fixtures.write_geometry(item['case'], geometry)
+        item['geometry'] = {name: sha256(stream.getvalue()).hexdigest()
+                            for name, stream in sorted(geometry.items())}
+    return {'status': 'OFFLINE_PLAN', 'fixtures': fixtures,
+            'smokes': technical.smoke_plan(binding, 'preview'),
+            'implementation_sha256': binding.implementation,
+            'technical_ready': False, 'simulation_started': False}
+
+
+def _depth_gate_passes(binding, batches):
+    if DEPTH_GATE not in binding.parameters.get('acceptance_gates', {}):
+        return False
+    for batch in batches:
+        if not batch.is_file():
+            return False
+        data = technical.read(batch)
+        reports = data.get('validations') if isinstance(data, dict) else None
+        if not isinstance(reports, list) or not reports:
+            return False
+        for name in reports:
+            if not isinstance(name, str):
+                return False
+            path = technical.project_path(name)
+            if not path.is_relative_to(binding.workspace / 'validation_reports') or not path.is_file():
+                return False
+            report = technical.read(path)
+            audit = report.get(DEPTH_GATE) if isinstance(report, dict) else None
+            if not isinstance(audit, dict) or audit.get('status') != 'PASS':
+                return False
+    return True
+
+
+def _preflight(base, binding, fixture_id, smoke_id):
+    batches = technical.batch_manifests(binding, fixture_id, smoke_id)
+    depth = binding.parameters['arm'] == 'depth'
+    missing_gate = {'status': 'NOT_READY', 'missing_gate': DEPTH_GATE, 'simulation_started': False}
+    if depth and not _depth_gate_passes(binding, batches):
+        return missing_gate
+    if not all(path.is_file() for path in batches):
+        return technical.prepare_ready(binding, fixture_id, smoke_id)
+    binding = ext_authorization(base, binding, 'technical')
+    with technical.record_helper().single_writer(binding.workspace):
+        technical.require_idle(binding)
+        if depth and not _depth_gate_passes(binding, batches):
+            return missing_gate
+        return technical.prepare_ready(binding, fixture_id, smoke_id)
+
+
+def _check_write_paths(binding):
+    # Parent helpers also use direct joins for locks, journals, and reports.
+    for name in ('driver_logs', 'record_transactions', 'validation_reports', 'preflight',
+                 'preflight_ready.json', 'preflight_ready.json.tmp', 'technical', 'smoke', 'smoke/batches', 'runs'):
+        technical.project_path(technical.relative(binding.workspace / name))
+    for name in binding.parameters['record_files']:
+        technical.project_path(name)
+
+
+def _dispatch(args, parent_binding):
+    corrected.check(parent_binding is not None, 'A parent binding is required for the extension gates')
+    base = load_ext_binding(args.arm, parent_binding=parent_binding)
+    _require_isolated(args.arm, base, parent_binding)
+    command = args.command
+    if command in ('fixture', 'smoke', 'start-next', 'record', 'preflight'):
+        require_parent_idle(parent_binding)
+    binding = ext_technical_binding(base)
+    if command == 'status':
+        result = ops.status(binding)
+        result['technical_extension_files'] = sorted(binding.implementation.keys() - base.implementation.keys())
+        result['accepted_core_cells'] = len(technical.ledger_rows(binding))
+        return result
+    if command == 'plan':
+        return _offline_plan(binding)
+    if command == 'plan-run':
+        return ops.plan(binding, args.cell_id, args.run_id, args.purpose)
+    if command == 'check':
+        return ops.check_run(binding, args.run_id, args.purpose)
+
+    _check_write_paths(binding)
+    if command == 'validate':
+        return validation.validate_run(binding, args.run_id, args.purpose)
+    if command == 'preflight':
+        return _preflight(base, binding, args.fixture_id, args.smoke_id)
+    authorized = ext_authorization(base, binding, 'core' if command in ('start-next', 'record') else 'technical')
+    if command == 'record':
+        return technical.record_core(authorized, args.run_id)
+
+    run = executor_for(args.arm)
+
+    def run_bound(*run_args, binding=None, **kwargs):
+        if binding is not authorized:
+            raise ValueError('Executor requires the authorized binding for this extension arm')
+        return run(*run_args, binding=binding, **kwargs)
+
+    with _use_executor(run_bound):
+        require_parent_idle(parent_binding)
+        if command == 'start-next':
+            return technical.start_core(authorized, args.run_id)
+        return technical.execute_batch(authorized, command, args.run_id)
+
+
+def main(argv=None, *, parent_binding=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--arm', required=True, choices=ARM_OVERRIDES)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('status')
+    commands.add_parser('plan')
+    for action in ('plan-run', 'check', 'validate', 'fixture', 'smoke', 'start-next', 'record'):
+        sub = commands.add_parser(action)
+        sub.add_argument('--run-id', required=True)
+        if action == 'plan-run':
+            sub.add_argument('--cell-id', required=True)
+        if action in ('plan-run', 'check', 'validate'):
+            purposes = ('core', 'smoke') if action == 'plan-run' else ('core', 'smoke', 'fixture')
+            sub.add_argument('--purpose', choices=purposes, default='core')
+    ready = commands.add_parser('preflight')
+    ready.add_argument('--fixture-id', required=True)
+    ready.add_argument('--smoke-id', required=True)
+    args = parser.parse_args(argv)
+    try:
+        parent = corrected.load_binding() if parent_binding is None else parent_binding
+        result = _dispatch(args, parent)
+    except (OSError, ValueError, KeyError, RuntimeError) as error:
+        parser.exit(2, f'{error}\n')
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return int(result.get('status') in ('INVALID', 'NOT_READY', 'FAILED'))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

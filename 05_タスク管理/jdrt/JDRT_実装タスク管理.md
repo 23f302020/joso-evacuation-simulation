@@ -847,3 +847,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] `04_プログラム/scripts/jdrt_ext_runtime.py`・`tests/test_jdrt_ext_runtime.py`（8 件合格、リポジトリの実データで確認）。`load_ext_binding(arm, root, parent_binding, parent_loader)` が子の設定・入力 manifest・SHA・親の来歴を読み取り専用で検査し、親の `SeriesBinding` を返す。親の `select_cell`・`output_directory` 等はそのまま再利用。親の SHA 集合は読み込み前後で不変。
 - 未解決（GPT の QUESTIONS）：T4 は runtime の SHA を `source_sha256` に要求するが、T3 の manifest 生成は 7 件で、試験では生成後に追記した。登録時（T9）に 8 件で生成・再検証する形に揃える。`depththr` の契約は未定義。ready 2 arm・実 HDF 由来の depth の結合は未確認。
 - 個別の独立レビューは T1〜T5 のまとめて行う。
+
+## 2026-12-06 S5 T5 子系列の運用 CLI（`jdrt_ext_ops.py`）
+
+- [x] `04_プログラム/scripts/jdrt_ext_ops.py`・`tests/test_jdrt_ext_ops.py`（11 件、T4 と合わせ 19 件合格、リポジトリで確認）。`--arm` 必須の 10 コマンド。子の `load_ext_binding` を必ず経由、親に RUNNING・未解決トランザクションがあれば実行系を拒否、子の記録先が親の中なら拒否、depth の `preflight` は fixture・smoke の検証報告で `depth_speed_cap_audit` が PASS でなければ NOT_READY。実行器の差し替えは自前の文脈管理で文脈の外に漏れない。depth の実行器は T6 まで `DepthExecutorUnavailable`。
+- 未確認：実 SUMO、本番証跡による READY 作成。登録時に決めること：ゲート名の確定、T7 の報告形式（検証報告トップレベルに `depth_speed_cap_audit: {status: PASS}`）、親子同時起動の排他（運用順か共有ロックか）、T6〜T8 の実装を SHA 集合に入れる時期。
+- 次：T1〜T5 の Opus 一括レビュー、T6〜T8（EX-02 実行器・検査器・fixture）。
