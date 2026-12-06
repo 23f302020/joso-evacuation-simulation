@@ -857,3 +857,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 ## 2026-12-06 S5 T1〜T5 の Opus 一括レビューと修正
 
 - [x] レビュー結果と対応は `EX_子系列T1-T5_Opusレビュー結果_20261206.md`。重大 1・中 6・軽 10 のうち重大・中すべてと軽 5 件を修正、102 試験合格。次：T6〜T8（EX-02 実行器・検査器・fixture）。
+
+## 2026-12-06 S5 T6 EX-02 の制御関数と差分検査つき実行器コピー
+
+- [x] `04_プログラム/scripts/jdrt_ext_depth_control.py`・`jdrt_ext_depth_executor.py`、`tests/test_jdrt_ext_depth_control.py`・`test_jdrt_ext_depth_executor.py`（12 件合格）。実行器は `jdrt_corrected_executor.py` のコピーに `# EXT-HOOK:<id>` のフック 18 箇所（初回出発・再経路化・300 秒格子の更新・観測上限など）。AST 差分試験：フックを除く／許可された置換を親の文に戻すと親と一致、許可表に無い差分・無印の書き換え・空の許可表は拒否。`binding=None` は例外。新 event `walk_speed_cap`（新ファイルなし）。`walk_depth_speed` の必須キーは `model`・`edge_depth_series`・`person_types`。
+- 未確認：実 SUMO・実 TraCI（ステージ交換・実速度）、実データでの閉鎖と水深の突合、技術 fixture、DRT からの徒歩切替の経路。
+- 登録時に決めること（QUESTIONS）：適用型（Type3・Type4 の両方か Type4 のみか。実装は両方受け付け、初期案は両方）、空の道路 ID・内部エッジでの閉鎖時の例外の扱いを実 SUMO で確認、T8 の fixture の水深 ID 整合、T6 の 2 ファイルを `EXT_IMPLEMENTATION` と実装 SHA 集合に入れる時期（T9）。
