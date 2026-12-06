@@ -35,37 +35,7 @@ class ExtensionOpsTest(unittest.TestCase):
 
     @classmethod
     def make_depth(cls):
-        cfg, cells = cls.data.arm_files('depth', {
-            'hazard.pedestrian_depth_m': t4.limit_depth_m(),
-            'population.walk_depth_speed': {'model': 'asai_2009_still_water',
-                                            'edge_depth_series': t4.inputs.DEPTH_CSV,
-                                            'person_types': ['type3', 'type4']},
-            'acceptance_gates': {ext.DEPTH_GATE: 'Depth audit passes'},
-        })
-        directory = cls.data.input_dirs['depth']
-        shutil.copytree(cls.data.input_dirs['base'], directory)
-        manifest = t4.read(directory / 'manifest.json')
-        manifest.update({key: cfg[key] for key in ('series_id', 'registration_id', 'arm')})
-        base_cfg = cls.data.configs['base']
-        for old, new in ((base_cfg, cls.data.configs['depth']),
-                         (base_cfg.with_name(f'{base_cfg.stem}_cells.json'), cells)):
-            del manifest['source_sha256'][old.relative_to(cls.root).as_posix()]
-            manifest['source_sha256'][new.relative_to(cls.root).as_posix()] = t4.sha(new)
-        shutil.copyfile(cells, directory / 'cells.json')
-        (directory / t4.inputs.DEPTH_CSV).write_bytes(b'edge_id,depth_m\n')
-        t4.write_json(directory / t4.inputs.DEPTH_MANIFEST, {})
-        with (directory / 'hazard.csv').open('ab') as stream:
-            stream.write(b'depth fixture\n')
-        for name in ('cells.json', 'hazard.csv', t4.inputs.DEPTH_CSV, t4.inputs.DEPTH_MANIFEST):
-            digest = t4.sha(directory / name)
-            manifest['artifacts'][name] = manifest['changed_artifacts'][name] = digest
-        manifest['copied_from_parent'].remove('hazard.csv')
-        manifest['physical_artifacts_sha256']['hazard.csv'] = manifest['artifacts']['hazard.csv']
-        manifest['derivation_receipts'] = {
-            'depth': {'path': 'out/depth-dataset/manifest.json',
-                      'sha256': manifest['artifacts'][t4.inputs.DEPTH_MANIFEST]},
-        }
-        t4.write_json(directory / 'manifest.json', manifest)
+        cls.data.build_depth_arm({"acceptance_gates": {ext.DEPTH_GATE: "Depth audit passes"}})
 
     def setUp(self):
         for module in (t4.corrected, t4.corrected_inputs, ext.ops, ext.technical, ext.validation):
@@ -159,20 +129,34 @@ class ExtensionOpsTest(unittest.TestCase):
         self.run_fake.assert_not_called()
 
     def test_rejects_missing_foreign_and_overlapping_bindings(self):
-        base = self.data.load()
-        candidates = [None, self.parent, self.data.load('walk050'),
-                      replace(base, parameter_path=self.parent.parameter_path)]
+        base, _, _ = self.register()
+        invalid = 'verified binding for the selected extension arm'
+        candidates = [(None, invalid), (self.parent, invalid), (self.data.load('walk050'), invalid),
+                      (replace(base, parameter_path=self.parent.parameter_path), invalid)]
         for key in ('workspace', 'records'):
             for parent in (self.parent.workspace, self.parent.records):
                 for path in (parent, parent / 'child'):
-                    candidates.append(replace(base, **{key: path}))
+                    candidates.append((replace(base, **{key: path}), 'overlap the parent binding'))
         before = self.data.snapshot()
-        for candidate in candidates:
-            with self.subTest(binding_path=candidate and candidate.parameter_path), \
+        for candidate, expected in candidates:
+            with self.subTest(binding=candidate and candidate.parameter_path, expected=expected), \
                     patch.object(ext, 'load_ext_binding', return_value=candidate) as loader:
-                self.cli('base', 'start-next', '--run-id', 'trial', code=2)
+                message = self.cli('base', 'start-next', '--run-id', 'trial', code=2)
+                self.assertIn(expected, message)
                 loader.assert_called_once_with('base', parent_binding=self.parent)
         self.assertEqual(self.data.snapshot(), before)
+        self.native.assert_not_called()
+        self.run_fake.assert_not_called()
+
+    def test_parent_writer_lock_blocks_preflight(self):
+        lock = self.parent.workspace / 'driver_logs/writer.lock'
+        lock.parent.mkdir()
+        self.addCleanup(shutil.rmtree, lock.parent)
+        lock.write_text('parent run\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'Parent series has an active writer lock'):
+            ext.require_parent_idle(self.parent)
+        message = self.cli('base', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=2)
+        self.assertIn('Parent series has an active writer lock', message)
         self.native.assert_not_called()
         self.run_fake.assert_not_called()
 
@@ -205,7 +189,7 @@ class ExtensionOpsTest(unittest.TestCase):
             ext.ext_authorization(base, binding, 'core')
 
     def test_depth_gate_checks_each_report_before_ready(self):
-        _, binding, _ = self.register('depth')
+        base, binding, _ = self.register('depth')
         fixture, smoke = ext.technical.batch_manifests(binding, 'f', 's')
         reports = binding.workspace / 'validation_reports'
         for directory in (fixture.parent, smoke.parent, reports, binding.workspace / 'driver_logs'):
@@ -230,7 +214,14 @@ class ExtensionOpsTest(unittest.TestCase):
             self.assertEqual(self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's')['status'], 'READY')
             ready.assert_called_once()
             no_gate = dict(binding.parameters, acceptance_gates={})
-            self.assertFalse(ext._depth_gate_passes(replace(binding, parameters=no_gate), (fixture, smoke)))
+            result = ext._preflight(base, replace(binding, parameters=no_gate), self.parent, 'f', 's')
+            self.assertEqual(result['missing_gate'], ext.DEPTH_GATE)
+            gates = {**binding.parameters['acceptance_gates'], 'another_audit': 'PASS'}
+            extra = replace(binding, parameters=dict(binding.parameters, acceptance_gates=gates))
+            with patch.object(ext, 'ext_authorization', return_value=extra):
+                result = ext._preflight(base, extra, self.parent, 'f', 's')
+            self.assertEqual(result['status'], 'NOT_READY')
+            self.assertEqual(result['missing_gate'], 'another_audit')
         ordinary = self.cli('base', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=1)
         self.assertNotIn('missing_gate', ordinary)
 

@@ -853,3 +853,7 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] `04_プログラム/scripts/jdrt_ext_ops.py`・`tests/test_jdrt_ext_ops.py`（11 件、T4 と合わせ 19 件合格、リポジトリで確認）。`--arm` 必須の 10 コマンド。子の `load_ext_binding` を必ず経由、親に RUNNING・未解決トランザクションがあれば実行系を拒否、子の記録先が親の中なら拒否、depth の `preflight` は fixture・smoke の検証報告で `depth_speed_cap_audit` が PASS でなければ NOT_READY。実行器の差し替えは自前の文脈管理で文脈の外に漏れない。depth の実行器は T6 まで `DepthExecutorUnavailable`。
 - 未確認：実 SUMO、本番証跡による READY 作成。登録時に決めること：ゲート名の確定、T7 の報告形式（検証報告トップレベルに `depth_speed_cap_audit: {status: PASS}`）、親子同時起動の排他（運用順か共有ロックか）、T6〜T8 の実装を SHA 集合に入れる時期。
 - 次：T1〜T5 の Opus 一括レビュー、T6〜T8（EX-02 実行器・検査器・fixture）。
+
+## 2026-12-06 S5 T1〜T5 の Opus 一括レビューと修正
+
+- [x] レビュー結果と対応は `EX_子系列T1-T5_Opusレビュー結果_20261206.md`。重大 1・中 6・軽 10 のうち重大・中すべてと軽 5 件を修正、102 試験合格。次：T6〜T8（EX-02 実行器・検査器・fixture）。

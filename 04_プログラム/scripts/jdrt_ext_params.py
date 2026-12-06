@@ -10,8 +10,23 @@ from copy import deepcopy
 from itertools import combinations
 from pathlib import Path, PureWindowsPath
 
+if __package__:
+    from scripts.jdrt_ext_depth_speed import limit_depth_m
+else:
+    from jdrt_ext_depth_speed import limit_depth_m
+
 
 ALLOWED_OVERRIDES = {"population.walk_mps.type4"}
+# 登録時にユーザーが確定
+ARM_LEVELS = {
+    "base": {},
+    "walk050": {"population.walk_mps.type4": 0.5},
+    "walk100": {"population.walk_mps.type4": 1.0},
+    "ready0600": {"population.ready_interval_sec": [0, 600]},
+    "ready18000": {"population.ready_interval_sec": [0, 18000]},
+    "depth": {"hazard.pedestrian_depth_m": limit_depth_m()},
+}
+DEPTH_GATE = "depth_speed_cap_audit"
 ARM_OVERRIDES = {
     "base": set(),
     "walk050": ALLOWED_OVERRIDES.copy(),
@@ -97,6 +112,20 @@ def _verify_extension(parent, child, arm):
                 raise ValueError(f"{key} must differ from the parent")
         else:
             _check_separate_paths(key, old, new)
+    _check_separate_paths("Child workspace and record_directory",
+                          child["workspace"], child["record_directory"])
+    _check_separate_paths("Child workspace and parent record_directory",
+                          child["workspace"], parent["record_directory"])
+    _check_separate_paths("Child record_directory and parent workspace",
+                          child["record_directory"], parent["workspace"])
+    for key in ("pap", "registry_document"):
+        _require_distinct_document(key, parent[key], child.get(key, MISSING))
+
+
+def _require_distinct_document(key, old, new):
+    _validate_identity_value(tuple(key.split(".")), old, new)
+    if _normalize_identity_path(old) == _normalize_identity_path(new):
+        raise ValueError(f"{key} must differ from the parent")
 
 
 def verify_sibling_isolation(children):
@@ -139,11 +168,13 @@ def _validate_arm_override(path, old, new):
         sha256 = new["manifest"]["sha256"]
         if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
             raise ValueError(f"{key}.manifest.sha256 must be a SHA-256 hex digest")
+        _require_distinct_document(f"{key}.ledger", old["ledger"], new["ledger"])
+        _require_distinct_document(f"{key}.manifest.path", old["manifest"]["path"], new["manifest"]["path"])
     elif key == "acceptance_gates":
         if (not isinstance(old, dict) or not isinstance(new, dict)
-                or any(previous is not MISSING or not isinstance(parts[0], str) or not parts[0]
+                or any(previous is not MISSING or parts != (DEPTH_GATE,)
                        for parts, previous, _ in _differences(old, new))):
-            raise ValueError(f"{key} may only add new gate names")
+            raise ValueError(f"{key} may only add the {DEPTH_GATE} gate")
 
 
 def derive_config(parent, overrides, identity, *, arm=None):
@@ -270,6 +301,16 @@ def verify_derived(parent, child, allowed_overrides=ALLOWED_OVERRIDES, *,
             unexpected.append(_format_path(path))
     if unexpected:
         raise ValueError("Unexpected changes: " + ", ".join(unexpected))
+    if arm is not None:
+        for key, expected in ARM_LEVELS[arm].items():
+            old, new = parent, child
+            for part in key.split("."):
+                old = old.get(part, MISSING) if isinstance(old, dict) else MISSING
+                new = new.get(part, MISSING) if isinstance(new, dict) else MISSING
+            if new == old or new != expected:
+                raise ValueError(f"{key} must be overridden to {expected!r} for {arm}")
+        if "static_registration" in allowed_overrides and child.get("static_registration") == parent["static_registration"]:
+            raise ValueError("static_registration must differ from the parent")
 
 
 def _value_spans(source):

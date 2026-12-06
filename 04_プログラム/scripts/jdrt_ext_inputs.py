@@ -86,7 +86,7 @@ def _inventory(directory):
     return files
 
 
-def _parent(root, directory):
+def _parent(root, directory, *, allow_test_spec=False):
     files = _inventory(directory)
     manifest_path = directory / MANIFEST
     if MANIFEST not in files:
@@ -114,7 +114,7 @@ def _parent(root, directory):
             or not all(path in source_hashes for path in manifest["depot_source_paths"])):
         raise ValueError("Invalid parent depot or counts metadata")
     config_path = _root_path(root, PARENT_CONFIG)
-    if not config_path.is_file():
+    if allow_test_spec and not config_path.is_file():
         config_path = _root_path(root, f"spec/{PurePosixPath(PARENT_CONFIG).name}")
     config_data = config_path.read_bytes()
     config_sha = hashlib.sha256(config_data).hexdigest()
@@ -195,13 +195,15 @@ def _depth_files(root, parent, parent_config, depth_series, parent_cfg, cfg):
     return {DEPTH_CSV: files[DEPTH_CSV], DEPTH_MANIFEST: files[MANIFEST]}, hazard
 
 
-def _prepare(arm, parent, child_config, child_cells, root, parent_static, depth_series):
+def _prepare(arm, parent, child_config, child_cells, root, parent_static, depth_series, *, allow_test_spec):
     if arm not in ARMS:
         raise ValueError(f"Unsupported extension arm: {arm!r}")
     if (parent_static is not None and arm not in READY_ARMS
             or depth_series is not None and arm != "depth"):
         raise ValueError("Derivation dataset does not apply to this arm")
-    parent_cfg, parent_config, manifest, parent_files, binding = _parent(root, parent)
+    parent_cfg, parent_config, manifest, parent_files, binding = _parent(
+        root, parent, allow_test_spec=allow_test_spec,
+    )
     cfg = _json(child_config.read_bytes())
     jdrt_ext_params.verify_derived(parent_cfg, cfg, arm=arm, require_distinct_identity=True)
     if _root_path(root, cfg["cell_file"]) != child_cells:
@@ -240,6 +242,7 @@ def _prepare(arm, parent, child_config, child_cells, root, parent_static, depth_
     )})
     scripts = (
         Path(__file__).resolve(),
+        Path(__file__).resolve().with_name("jdrt_ext_runtime.py"),
         *(Path(module.__file__).resolve() for module in (
             jdrt_ext_hazard, jdrt_ext_cells, jdrt_ext_depth_series,
             jdrt_ext_depth_speed, jdrt_ext_params, jdrt_ext_ready_dataset,
@@ -287,15 +290,19 @@ def _locations(root, parent_inputs, child_config, child_cells, output, parent_st
             _relative(root, path)
     destination = requested.resolve()
     out = root / "out"
-    if (out.resolve() != out or out not in destination.parents or requested.is_symlink()
+    under_out = out.resolve() == out and out in destination.parents
+    if not under_out:
+        cfg = _json(paths[1].read_bytes())
+        configured = _root_path(root, f"{cfg['workspace']}/{cfg['input_directory']}")
+    if ((not under_out and destination != configured) or requested.is_symlink()
             or any(path is not None and (path == destination or path in destination.parents)
                    for path in paths)):
-        raise ValueError("Output must be a separate directory under ROOT/out")
+        raise ValueError("Output must be a separate directory under ROOT/out or the configured child input directory")
     return root, requested, destination, paths
 
 
 def build_ext_inputs(arm, parent_inputs, child_config, child_cells, output, *,
-                     root, parent_static=None, depth_series=None):
+                     root, parent_static=None, depth_series=None, allow_test_spec=False):
     """Build a verified child directory and return its manifest."""
     root, requested, destination, paths = _locations(
         root, parent_inputs, child_config, child_cells, output, parent_static, depth_series,
@@ -303,7 +310,9 @@ def build_ext_inputs(arm, parent_inputs, child_config, child_cells, output, *,
     if destination.exists():
         raise FileExistsError(destination)
     parent, config, cells, ready, depth = paths
-    manifest, copies, generated = _prepare(arm, parent, config, cells, root, ready, depth)
+    manifest, copies, generated = _prepare(
+        arm, parent, config, cells, root, ready, depth, allow_test_spec=allow_test_spec,
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     with jdrt_ext_depth_series._temporary_directory(destination.parent) as staged:
         for name, source in copies.items():
@@ -319,13 +328,15 @@ def build_ext_inputs(arm, parent_inputs, child_config, child_cells, output, *,
 
 
 def verify_ext_inputs(arm, parent_inputs, child_config, child_cells, output, *,
-                      root, parent_static=None, depth_series=None):
+                      root, parent_static=None, depth_series=None, allow_test_spec=False):
     """Verify source receipts, expected metadata, and every artifact on disk."""
     root, _, destination, paths = _locations(
         root, parent_inputs, child_config, child_cells, output, parent_static, depth_series,
     )
     parent, config, cells, ready, depth = paths
-    manifest, _, _ = _prepare(arm, parent, config, cells, root, ready, depth)
+    manifest, _, _ = _prepare(
+        arm, parent, config, cells, root, ready, depth, allow_test_spec=allow_test_spec,
+    )
     _verify_output(destination, manifest)
     return manifest
 

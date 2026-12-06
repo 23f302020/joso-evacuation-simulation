@@ -3,12 +3,14 @@
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
+import csv
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -87,9 +89,10 @@ class ExtensionBindingTest(unittest.TestCase):
                 source = parent_source_root / name
             cls.copy(source, name)
         cls.ledger = cls.parent_cfg["static_registration"]["ledger"]
-        ledger_source = parent_source_root / cls.ledger
-        if ledger_source.is_file():
-            cls.copy(ledger_source, cls.ledger)
+        for name in (cls.ledger, cls.parent_cfg["pap"], cls.parent_cfg["registry_document"]):
+            target = cls.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"parent evidence fixture\n")
         parent_implementation = {name: sha(cls.root / name) for name in corrected.IMPLEMENTATION}
         cls.parent = corrected.SeriesBinding(
             cls.parent_path, parent_workspace, parent_directory,
@@ -103,8 +106,7 @@ class ExtensionBindingTest(unittest.TestCase):
         for module in modules:
             source = Path(module.__file__)
             target = cls.copy(source, f"04_プログラム/scripts/{source.name}")
-            if module is not runtime:
-                cls.enterClassContext(patch.object(module, "__file__", str(target)))
+            cls.enterClassContext(patch.object(module, "__file__", str(target)))
 
         cls.configs = {}
         cls.input_dirs = {}
@@ -113,7 +115,11 @@ class ExtensionBindingTest(unittest.TestCase):
             destination = cls.input_dirs[arm]
             manifest = inputs.build_ext_inputs(arm, parent_directory, cls.configs[arm], cells_path,
                                                destination, root=cls.root)
-            cls.bind_runtime_source(destination, manifest)
+            if arm == "base":
+                cls.outside_out_manifest = inputs.verify_ext_inputs(
+                    arm, parent_directory, cls.configs[arm], cells_path, destination, root=cls.root,
+                )
+                assert cls.outside_out_manifest == manifest
 
     @classmethod
     def copy(cls, source, relative):
@@ -129,9 +135,11 @@ class ExtensionBindingTest(unittest.TestCase):
         cells = config.with_name(f"{name}_cells.json")
         identity = {
             "series_id": f"joso_{name}", "registration_id": f"joso_{name}",
-            "workspace": f"out/{name}", "input_directory": "inputs/ext01",
+            "workspace": f"{cls.parent_cfg['workspace'].rsplit('/', 1)[0]}/{name}",
+            "input_directory": "inputs/ext01",
             "record_directory": f"06_研究結果/jdrt/joso_{name}",
             "cell_file": cells.relative_to(cls.root).as_posix(),
+            "pap": "docs/child-pap.md", "registry_document": "docs/child-registry.md",
         }
         cfg = derive_config(cls.parent_cfg, overrides, identity, arm=arm)
         write_json(config, cfg)
@@ -141,11 +149,72 @@ class ExtensionBindingTest(unittest.TestCase):
         return cfg, cells
 
     @classmethod
-    def bind_runtime_source(cls, destination, manifest):
-        # T3 predates T4 and records only the seven implementations it loads.
-        name = "04_プログラム/scripts/jdrt_ext_runtime.py"
-        manifest["source_sha256"][name] = sha(cls.root / name)
-        write_json(destination / "manifest.json", manifest)
+    def build_depth_arm(cls, extra_overrides=None):
+        _, cells = cls.arm_files("depth", {
+            "hazard.pedestrian_depth_m": limit_depth_m(),
+            "population.walk_depth_speed": {"model": "asai_2009_still_water",
+                                            "edge_depth_series": inputs.DEPTH_CSV,
+                                            "person_types": ["type3", "type4"]},
+            **(extra_overrides or {}),
+        })
+        depth = inputs.jdrt_ext_depth_series
+        dataset = cls.root / "out/depth-fixture"
+        dataset.mkdir(parents=True)
+        series = dataset / inputs.DEPTH_CSV
+        parent_hazard = cls.parent.inputs / "hazard.csv"
+        registered = depth._read_hazard(parent_hazard)
+        grid = runtime._GRID_SEC
+        columns = depth._time_columns(grid)
+        with series.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["edge_id", "mode", *columns])
+            for row in registered:
+                closure = int(row["closure_sec"]) if row["closure_sec"] else grid[-1]
+                values = [row["initial_depth_m"], *(
+                    row["max_depth_m"] if second >= closure else 0 for second in grid[1:]
+                )]
+                writer.writerow([row["edge_id"], row["mode"], *values])
+        sources = (cls.parent.inputs / "road_samples.npz", parent_hazard, cls.parent_path,
+                   Path(depth.__file__))
+        receipt = dataset / inputs.MANIFEST
+        write_json(receipt, {
+            **depth.STATUS, "artifacts": {inputs.DEPTH_CSV: sha(series)},
+            "source_sha256": {path.relative_to(cls.root).as_posix(): sha(path) for path in sources}
+                             | {"out/offline-only.hdf": "0" * 64},
+            "time_columns": columns, "row_count": len(registered),
+        })
+        # T3 tests verify the HDF separately. T4 receives only the local CSV and provenance.
+        with patch.object(depth, "verify_depth_series"):
+            manifest = inputs.build_ext_inputs(
+                "depth", cls.parent.inputs, cls.configs["depth"], cells, cls.input_dirs["depth"],
+                root=cls.root, depth_series=dataset,
+            )
+        return receipt, manifest
+
+    @classmethod
+    def build_ready_arm(cls):
+        parent = cls.root / "out/static-parent"
+        dataset = cls.root / "out/static-ready"
+        parent.mkdir(parents=True)
+        names = [f"common_realization_seed{seed}.csv" for seed in cls.parent_cfg["seeds"]]
+        for name in names:
+            shutil.copyfile(cls.parent.inputs / name, parent / name)
+        write_json(parent / inputs.MANIFEST, {"artifacts": {name: sha(parent / name) for name in names}})
+        ready = inputs.jdrt_ext_ready_dataset
+        with patch.object(ready, "tempfile", SimpleNamespace(TemporaryDirectory=lambda *, dir:
+                          inputs.jdrt_ext_depth_series._temporary_directory(dir))):
+            ready.derive_dataset(parent, (0, 600), dataset, root=cls.root, config=cls.parent_path)
+        receipt = dataset / inputs.MANIFEST
+        _, cells = cls.arm_files("ready0600", {
+            "population.ready_interval_sec": [0, 600],
+            "static_registration": {"dataset_id": "ready0600", "ledger": "docs/ready.jsonl",
+                                    "manifest": inputs._reference(cls.root, receipt)},
+        })
+        inputs.build_ext_inputs(
+            "ready0600", cls.parent.inputs, cls.configs["ready0600"], cells, cls.input_dirs["ready0600"],
+            root=cls.root,
+        )
+        return receipt
 
     def load(self, arm="base", **kwargs):
         return runtime.load_ext_binding(arm, root=self.root, parent_binding=self.parent, **kwargs)
@@ -157,10 +226,13 @@ class ExtensionBindingTest(unittest.TestCase):
     def test_valid_bindings_work_with_parent_helpers_without_writes(self):
         before = self.snapshot()
         parent_shas = runtime.parent_sha_set(self.root)
-        expected = {*corrected.IMPLEMENTATION, *EXTENSION, corrected.CONFIG, self.parent_cfg["cell_file"]}
-        if (self.root / self.ledger).is_file():
-            expected.add(self.ledger)
-        self.assertEqual(set(parent_shas), expected)
+        expected = {*corrected.IMPLEMENTATION, *EXTENSION, corrected.CONFIG, self.parent_cfg["cell_file"],
+                    self.ledger, self.parent_cfg["pap"], self.parent_cfg["registry_document"],
+                    (self.parent.inputs / "manifest.json").relative_to(self.root).as_posix()}
+        absent = {f"{self.parent_cfg['record_directory']}/{name}": None for name in
+                  ("formal_registration.json", "execution_authorization.json")}
+        self.assertEqual(parent_shas, {name: sha(self.root / name) for name in expected} | absent)
+        self.assertFalse(self.input_dirs["base"].is_relative_to(self.root / "out"))
         unused = Mock(side_effect=AssertionError("Parent loader must not run with an injected binding"))
         with patch.object(corrected, "load_binding", unused), patch.object(corrected, "ROOT", self.root), \
                 patch.object(corrected_inputs, "ROOT", self.root), \
@@ -258,6 +330,40 @@ class ExtensionBindingTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "parent_binding"):
                 runtime.load_ext_binding("base", root=self.root, parent_binding=replace(self.parent, **{field: "0" * 64}))
 
+    def test_parent_sha_set_captures_present_records_and_requires_ledger(self):
+        self.parent.records.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.parent.records)
+        records = [self.parent.records / filename for filename in
+                   ("formal_registration.json", "execution_authorization.json")]
+        for path in records:
+            write_json(path, {"fixture": path.name})
+        actual = runtime.parent_sha_set(self.root)
+        for path in records:
+            self.assertEqual(actual[path.relative_to(self.root).as_posix()], sha(path))
+        ledger = self.root / self.ledger
+        with restore(ledger):
+            ledger.unlink()
+            with self.assertRaises(FileNotFoundError) as error:
+                runtime.parent_sha_set(self.root)
+            self.assertEqual(Path(error.exception.filename), ledger)
+
+    def test_rejects_sibling_workspace_even_with_different_input_directory(self):
+        config = self.configs["walk050"]
+        child = read(config)
+        child["workspace"] = read(self.configs["base"])["workspace"]
+        child["input_directory"] = "inputs/sibling"
+        with restore(config):
+            write_json(config, child)
+            with self.assertRaisesRegex(ValueError, "workspace paths must be separate"):
+                self.load()
+
+    def test_rejects_overlap_with_injected_parent_binding(self):
+        self.assertEqual(self.load().inputs, self.input_dirs["base"])
+        workspace = self.input_dirs["base"].parents[1]
+        for records in (workspace, workspace / "overlap"):
+            with self.subTest(records=records), self.assertRaisesRegex(ValueError, "overlap the parent binding"):
+                runtime.load_ext_binding("base", root=self.root, parent_binding=replace(self.parent, records=records))
+
     def test_rejects_missing_and_extra_input_files(self):
         directory = self.input_dirs["base"]
         extra = directory / "extra"
@@ -298,41 +404,91 @@ class ExtensionBindingTest(unittest.TestCase):
                     self.load()
 
     def test_rejects_replaced_depth_hazard(self):
-        cfg, cells_path = self.arm_files("depth", {
-            "hazard.pedestrian_depth_m": limit_depth_m(),
-            "population.walk_depth_speed": {"model": "asai_2009_still_water",
-                                            "edge_depth_series": inputs.DEPTH_CSV,
-                                            "person_types": ["type3", "type4"]},
-        })
+        receipt, manifest = self.build_depth_arm()
         directory = self.input_dirs["depth"]
-        shutil.copytree(self.input_dirs["base"], directory)
-        manifest = read(directory / "manifest.json")
-        # Assemble the T3 depth receipt shape without running the HDF derivation.
-        manifest.update({key: cfg[key] for key in ("series_id", "registration_id", "arm")})
-        base_cfg = self.configs["base"]
-        paths = manifest["source_sha256"]
-        for old, new in ((base_cfg, self.configs["depth"]),
-                         (base_cfg.with_name(f"{base_cfg.stem}_cells.json"), cells_path)):
-            del paths[old.relative_to(self.root).as_posix()]
-            paths[new.relative_to(self.root).as_posix()] = sha(new)
-        shutil.copyfile(cells_path, directory / "cells.json")
-        (directory / inputs.DEPTH_CSV).write_bytes(b"edge_id,depth_m\n")
-        write_json(directory / inputs.DEPTH_MANIFEST, {})
+        binding = self.load("depth")
+        self.assertEqual(binding.inputs, directory)
+        self.assertIn(receipt.relative_to(self.root).as_posix(), binding.evidence_sources)
+        with restore(receipt):
+            receipt.unlink()
+            with self.subTest(change="missing receipt"), self.assertRaisesRegex(
+                    ValueError, "Depth derivation receipt is missing"):
+                self.load("depth")
+            receipt.write_bytes(b"wrong receipt")
+            with self.subTest(change="changed receipt"), self.assertRaisesRegex(
+                    ValueError, "Depth derivation receipt differs"):
+                self.load("depth")
+
         hazard = directory / "hazard.csv"
-        with hazard.open("ab") as stream:
-            stream.write(b"depth fixture\n")
-        for name in ("cells.json", "hazard.csv", inputs.DEPTH_CSV, inputs.DEPTH_MANIFEST):
-            manifest["artifacts"][name] = manifest["changed_artifacts"][name] = sha(directory / name)
-        manifest["copied_from_parent"].remove("hazard.csv")
-        manifest["physical_artifacts_sha256"]["hazard.csv"] = sha(hazard)
-        manifest["derivation_receipts"] = {
-            "depth": {"path": "out/depth-dataset/manifest.json", "sha256": sha(directory / inputs.DEPTH_MANIFEST)},
-        }
-        write_json(directory / "manifest.json", manifest)
-        self.assertEqual(self.load("depth").inputs, directory)
-        shutil.copyfile(self.parent.inputs / "hazard.csv", hazard)
-        with self.assertRaisesRegex(ValueError, "Child artifact SHA differs: hazard.csv"):
-            self.load("depth")
+        manifest_path = directory / inputs.MANIFEST
+        with restore(hazard), restore(manifest_path):
+            shutil.copyfile(self.parent.inputs / "hazard.csv", hazard)
+            with self.assertRaisesRegex(ValueError, "Child artifact SHA differs: hazard.csv"):
+                self.load("depth")
+            for key in ("artifacts", "changed_artifacts", "physical_artifacts_sha256"):
+                manifest[key]["hazard.csv"] = sha(hazard)
+            write_json(manifest_path, manifest)
+            with self.subTest(change="rewritten hazard"), self.assertRaisesRegex(
+                    ValueError, "Hazard CSV differs from the expected derivation"):
+                self.load("depth")
+
+        depth_name = inputs.DEPTH_MANIFEST
+        copied = directory / depth_name
+        with restore(receipt), restore(copied), restore(manifest_path):
+            manifest = read(manifest_path)
+            depth = read(receipt)
+            depth["row_count"] += 1
+            write_json(receipt, depth)
+            shutil.copyfile(receipt, copied)
+            manifest["derivation_receipts"]["depth"] = inputs._reference(self.root, receipt)
+            for key in ("artifacts", "changed_artifacts"):
+                manifest[key][depth_name] = sha(copied)
+            write_json(manifest_path, manifest)
+            with self.subTest(change="rewritten depth manifest"), self.assertRaisesRegex(
+                    ValueError, "Depth manifest differs from the local depth series"):
+                self.load("depth")
+
+    def test_ready_rechecks_final_realization_and_ready_formula(self):
+        receipt = self.build_ready_arm()
+        arm = "ready0600"
+        directory = self.input_dirs[arm]
+        self.assertEqual(self.load(arm).inputs, directory)
+        name = f"common_realization_seed{self.parent_cfg['seeds'][0]}.csv"
+        final = directory / name
+        dataset_file = receipt.parent / name
+        manifest_path = directory / inputs.MANIFEST
+        config = self.configs[arm]
+        with restore(final), restore(manifest_path), restore(receipt), restore(dataset_file), restore(config):
+            header, row, rest = final.read_bytes().split(b"\n", 2)
+            fields = row.split(b",")
+            index = header.split(b",").index(b"ready_sec")
+            fields[index] = str((int(fields[index]) + 1) % 601).encode()
+            final.write_bytes(b"\n".join((header, b",".join(fields), rest)))
+            manifest = read(manifest_path)
+            for key in ("artifacts", "changed_artifacts"):
+                manifest[key][name] = sha(final)
+            if name in manifest["physical_artifacts_sha256"]:
+                manifest["physical_artifacts_sha256"][name] = sha(final)
+            write_json(manifest_path, manifest)
+            with self.subTest(change="final realization"), self.assertRaisesRegex(
+                    ValueError, "Child realization differs from the ready dataset"):
+                self.load(arm)
+
+            shutil.copyfile(final, dataset_file)
+            static = read(receipt)
+            static["artifacts"][name] = sha(dataset_file)
+            write_json(receipt, static)
+            reference = inputs._reference(self.root, receipt)
+            cfg = read(config)
+            cfg["static_registration"]["manifest"] = reference
+            write_json(config, cfg)
+            manifest["source_sha256"][config.relative_to(self.root).as_posix()] = sha(config)
+            manifest["static_registration"] = cfg["static_registration"]
+            manifest["derivation_receipts"]["ready"] = reference
+            write_json(manifest_path, manifest)
+            with self.subTest(change="static and final realization"), self.assertRaisesRegex(
+                    ValueError, "Unexpected ready_sec"):
+                self.load(arm)
 
 
 if __name__ == "__main__":

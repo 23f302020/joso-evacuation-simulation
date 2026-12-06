@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -24,9 +25,14 @@ RESEARCH = PROJECT.parent
 PARENT_INPUTS = PROJECT / "output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1/inputs/registered01"
 PARENT_CONFIG = PROJECT / "config/jdrt_realtime_choice_corrected_v1.json"
 PARENT_CELLS = PROJECT / "config/jdrt_realtime_choice_corrected_v1_cells.json"
+if (PROJECT / "spec/registered01/manifest.json").is_file():
+    PARENT_INPUTS = PROJECT / "spec/registered01"
+    PARENT_CONFIG = PROJECT / "spec" / PARENT_CONFIG.name
+    PARENT_CELLS = PROJECT / "spec" / PARENT_CELLS.name
+    RESEARCH = Path(sys.executable).resolve().parents[3]
 HDF = (RESEARCH / "02_情報調査/氾濫・浸水/jdrt_realtime_20261015/derived/usace_original/"
        "LifeSim_Validation_Joso/Hydraulic_Data/Calibrated/Calibrated.hdf")
-SOURCES = (PARENT_INPUTS / "manifest.json", PARENT_CONFIG, PARENT_CELLS, HDF)
+SOURCES = (PARENT_INPUTS / "manifest.json", PARENT_CONFIG, PARENT_CELLS)
 
 
 def sha(path):
@@ -37,7 +43,7 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
-@unittest.skipUnless(all(p.is_file() for p in SOURCES), "登録済み入力または水理結果がこの環境にありません")
+@unittest.skipUnless(all(p.is_file() for p in SOURCES), "登録済み入力がこの環境にありません")
 class InputsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -48,10 +54,11 @@ class InputsTest(unittest.TestCase):
         shutil.copytree(PARENT_INPUTS, spec / "registered01")
         shutil.copyfile(PARENT_CONFIG, spec / PARENT_CONFIG.name)
         shutil.copyfile(PARENT_CELLS, spec / PARENT_CELLS.name)
-        (spec / "hydraulic").mkdir()
-        shutil.copyfile(HDF, spec / "hydraulic/Calibrated.hdf")
         # Run the loaded implementations against byte-identical copies of their
         # source files so receipt paths refer to the temporary project.
+        source = Path(inputs.__file__).with_name("jdrt_ext_runtime.py")
+        (cls.root / "scripts").mkdir()
+        shutil.copyfile(source, cls.root / "scripts" / source.name)
         for module in (inputs, inputs.jdrt_ext_hazard, inputs.jdrt_ext_cells,
                        inputs.jdrt_ext_depth_series, inputs.jdrt_ext_depth_speed,
                        inputs.jdrt_ext_params, inputs.jdrt_ext_ready_dataset):
@@ -78,12 +85,15 @@ class InputsTest(unittest.TestCase):
             "record_directory": f"records/joso_jdrt_ext_v1_{arm}",
             "input_directory": "inputs/ext01",
             "cell_file": cells.relative_to(self.root).as_posix(),
+            "pap": "docs/child-pap.md",
+            "registry_document": "docs/child-registry.md",
         }
         write_json(cells, build_cells(arm, self.parent_cells))
         write_json(config, derive_config(self.parent_cfg, overrides or {}, identity, arm=arm))
         return config, cells
 
     def assert_rebuild(self, args, output, **kwargs):
+        kwargs["allow_test_spec"] = True
         first = inputs.build_ext_inputs(*args, output, root=self.root, **kwargs)
         self.assertEqual(inputs.verify_ext_inputs(*args, output, root=self.root, **kwargs), first)
         second = output.with_name(output.name + "-again")
@@ -114,10 +124,12 @@ class InputsTest(unittest.TestCase):
                 self.assertEqual(len(manifest["copied_from_parent"]), 23)
                 self.assertEqual(manifest["derivation_receipts"], {})
 
+    @unittest.skipUnless(HDF.is_file(), "水理結果がこの環境にありません")
     def test_depth_rebuild_from_original_hdf(self):
         dataset = self.work / "registered-depth"
-        build_depth_series(self.root, self.parent, self.root / "spec/hydraulic/Calibrated.hdf",
-                           self.parent_cfg_path, dataset)
+        hdf = self.work / "Calibrated.hdf"
+        shutil.copyfile(HDF, hdf)
+        build_depth_series(self.root, self.parent, hdf, self.parent_cfg_path, dataset)
         threshold = limit_depth_m()
         cfg, cells = self.arm_files("depth", {
             "hazard.pedestrian_depth_m": threshold,
@@ -185,7 +197,7 @@ class InputsTest(unittest.TestCase):
         cfg, cells = self.arm_files("base")
         output = cfg.parent / "tamper"
         args = ("base", self.parent, cfg, cells, output)
-        inputs.build_ext_inputs(*args, root=self.root)
+        inputs.build_ext_inputs(*args, root=self.root, allow_test_spec=True)
         path = output / "manifest.json"
         original = path.read_bytes()
         for mutation in ("sha", "key", "absolute", "backslash", "flag", "receipt"):
@@ -206,18 +218,18 @@ class InputsTest(unittest.TestCase):
                     manifest["derivation_receipts"]["unexpected"] = {"path": "out/unbound"}
                 write_json(path, manifest)
                 with self.assertRaisesRegex(ValueError, "Child manifest differs"):
-                    inputs.verify_ext_inputs(*args, root=self.root)
+                    inputs.verify_ext_inputs(*args, root=self.root, allow_test_spec=True)
         path.write_bytes(original)
         name = "destinations_facility_first.csv"
         artifact = output / name
         artifact.write_bytes(artifact.read_bytes() + b"tampered")
         with self.assertRaisesRegex(ValueError, "Child artifact SHA-256 differs"):
-            inputs.verify_ext_inputs(*args, root=self.root)
+            inputs.verify_ext_inputs(*args, root=self.root, allow_test_spec=True)
         manifest = json.loads(original)
         manifest["artifacts"][name] = sha(artifact)
         write_json(path, manifest)
         with self.assertRaisesRegex(ValueError, "Child manifest differs"):
-            inputs.verify_ext_inputs(*args, root=self.root)
+            inputs.verify_ext_inputs(*args, root=self.root, allow_test_spec=True)
 
     def test_rejects_tampered_parent_and_wrong_arm_cells(self):
         cfg, cells = self.arm_files("base")
@@ -227,17 +239,20 @@ class InputsTest(unittest.TestCase):
         with (parent / "hazard.csv").open("ab") as stream:
             stream.write(b"tampered")
         with self.assertRaisesRegex(ValueError, "Parent artifact SHA-256 differs"):
-            inputs.build_ext_inputs("base", parent, cfg, cells, self.work / "bad-parent", root=self.root)
+            inputs.build_ext_inputs("base", parent, cfg, cells, self.work / "bad-parent",
+                                    root=self.root, allow_test_spec=True)
         shutil.copyfile(self.parent / "hazard.csv", parent / "hazard.csv")
         manifest_path = parent / "manifest.json"
         manifest = json.loads(manifest_path.read_bytes())
         manifest["physical_artifacts_sha256"]["hazard.csv"] = "0" * 64
         write_json(manifest_path, manifest)
         with self.assertRaisesRegex(ValueError, "Parent fixed artifact SHA-256 differs"):
-            inputs.build_ext_inputs("base", parent, cfg, cells, self.work / "bad-fixed", root=self.root)
+            inputs.build_ext_inputs("base", parent, cfg, cells, self.work / "bad-fixed",
+                                    root=self.root, allow_test_spec=True)
         write_json(cells, build_cells("walk050", self.parent_cells))
         with self.assertRaisesRegex(ValueError, "Expected ext_base"):
-            inputs.build_ext_inputs("base", self.parent, cfg, cells, self.work / "bad-cells", root=self.root)
+            inputs.build_ext_inputs("base", self.parent, cfg, cells, self.work / "bad-cells",
+                                    root=self.root, allow_test_spec=True)
 
     def test_no_overwrite_and_cleanup_on_failure(self):
         cfg, cells = self.arm_files("base")
@@ -246,16 +261,33 @@ class InputsTest(unittest.TestCase):
         marker = output / "marker"
         marker.write_bytes(b"intact")
         with self.assertRaises(FileExistsError):
-            inputs.build_ext_inputs("base", self.parent, cfg, cells, output, root=self.root)
+            inputs.build_ext_inputs("base", self.parent, cfg, cells, output,
+                                    root=self.root, allow_test_spec=True)
         self.assertEqual(marker.read_bytes(), b"intact")
         output = cfg.parent / "failed"
         before = set(output.parent.iterdir())
         with patch.object(inputs, "_verify_output", side_effect=ValueError("forced staging failure")):
             with self.assertRaisesRegex(ValueError, "forced staging failure"):
-                inputs.build_ext_inputs("base", self.parent, cfg, cells, output, root=self.root)
+                inputs.build_ext_inputs("base", self.parent, cfg, cells, output,
+                                        root=self.root, allow_test_spec=True)
         self.assertEqual(set(output.parent.iterdir()), before)
-        with self.assertRaisesRegex(ValueError, "under ROOT/out"):
-            inputs.build_ext_inputs("base", self.parent, cfg, cells, self.root / "outside", root=self.root)
+        for action in (inputs.build_ext_inputs, inputs.verify_ext_inputs):
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, "under ROOT/out"):
+                action("base", self.parent, cfg, cells, self.root / "outside",
+                       root=self.root, allow_test_spec=True)
+
+    def test_spec_config_requires_explicit_opt_in(self):
+        cfg, cells = self.arm_files("base")
+        output = cfg.parent / "opt-in"
+        args = ("base", self.parent, cfg, cells, output)
+        manifest = inputs.build_ext_inputs(*args, root=self.root, allow_test_spec=True)
+        self.assertEqual(inputs.verify_ext_inputs(*args, root=self.root, allow_test_spec=True), manifest)
+        for action, destination in ((inputs.build_ext_inputs, cfg.parent / "default"),
+                                    (inputs.verify_ext_inputs, output)):
+            with self.subTest(action=action):
+                with self.assertRaises(FileNotFoundError) as error:
+                    action("base", self.parent, cfg, cells, destination, root=self.root)
+                self.assertEqual(Path(error.exception.filename), self.root / inputs.PARENT_CONFIG)
 
 
 if __name__ == "__main__":

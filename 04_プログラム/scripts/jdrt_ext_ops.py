@@ -14,11 +14,10 @@ from scripts import jdrt_corrected_ops as ops
 from scripts import jdrt_corrected_run_validate as validation
 from scripts import jdrt_corrected_runtime as corrected
 from scripts import jdrt_corrected_technical as technical
-from scripts.jdrt_ext_params import ARM_OVERRIDES, EXTENSION_FAMILY
+from scripts.jdrt_ext_params import ARM_OVERRIDES, DEPTH_GATE, EXTENSION_FAMILY
 from scripts.jdrt_ext_runtime import EXT_IMPLEMENTATION, load_ext_binding
 
 
-DEPTH_GATE = 'depth_speed_cap_audit'
 OPS_IMPLEMENTATION = '04_プログラム/scripts/jdrt_ext_ops.py'
 _DEPTH_EXECUTOR = 'scripts.jdrt_ext_depth_executor'
 _RUN_LOCK = RLock()
@@ -68,6 +67,8 @@ def ext_authorization(base, binding, purpose):
 
 
 def require_parent_idle(parent):
+    lock = parent.workspace / 'driver_logs' / 'writer.lock'
+    corrected.check(not lock.exists() and not lock.is_symlink(), 'Parent series has an active writer lock')
     technical.require_idle(parent)
     corrected.check(not any(technical.read(path)['status'] == 'RUNNING'
                             for path in parent.workspace.glob('smoke/batches/*/manifest.json')),
@@ -133,42 +134,52 @@ def _offline_plan(binding):
             'technical_ready': False, 'simulation_started': False}
 
 
-def _depth_gate_passes(binding, batches):
-    if DEPTH_GATE not in binding.parameters.get('acceptance_gates', {}):
-        return False
+def _unchecked_gate(binding, batches, gates):
+    if not gates:
+        return None
+    gates = sorted(gates)
+    first = gates[0]
     for batch in batches:
-        if not batch.is_file():
-            return False
-        data = technical.read(batch)
+        try:
+            data = technical.read(batch)
+        except (OSError, ValueError):
+            return first
         reports = data.get('validations') if isinstance(data, dict) else None
         if not isinstance(reports, list) or not reports:
-            return False
+            return first
         for name in reports:
             if not isinstance(name, str):
-                return False
-            path = technical.project_path(name)
-            if not path.is_relative_to(binding.workspace / 'validation_reports') or not path.is_file():
-                return False
-            report = technical.read(path)
-            audit = report.get(DEPTH_GATE) if isinstance(report, dict) else None
-            if not isinstance(audit, dict) or audit.get('status') != 'PASS':
-                return False
-    return True
+                return first
+            try:
+                path = technical.project_path(name)
+                if not path.is_relative_to(binding.workspace / 'validation_reports'):
+                    return first
+                report = technical.read(path)
+            except (OSError, ValueError):
+                return first
+            for gate in gates:
+                audit = report.get(gate) if isinstance(report, dict) else None
+                if not isinstance(audit, dict) or audit.get('status') != 'PASS':
+                    return gate
+    return None
 
 
-def _preflight(base, binding, fixture_id, smoke_id):
+def _preflight(base, binding, parent, fixture_id, smoke_id):
     batches = technical.batch_manifests(binding, fixture_id, smoke_id)
-    depth = binding.parameters['arm'] == 'depth'
-    missing_gate = {'status': 'NOT_READY', 'missing_gate': DEPTH_GATE, 'simulation_started': False}
-    if depth and not _depth_gate_passes(binding, batches):
-        return missing_gate
+    gates = binding.parameters.get('acceptance_gates', {}).keys()
+    added = gates - parent.parameters.get('acceptance_gates', {}).keys()
+    missing = DEPTH_GATE if binding.parameters['arm'] == 'depth' and DEPTH_GATE not in gates else None
+    missing = missing or _unchecked_gate(binding, batches, added)
+    if missing:
+        return {'status': 'NOT_READY', 'missing_gate': missing, 'simulation_started': False}
     if not all(path.is_file() for path in batches):
         return technical.prepare_ready(binding, fixture_id, smoke_id)
     binding = ext_authorization(base, binding, 'technical')
     with technical.record_helper().single_writer(binding.workspace):
         technical.require_idle(binding)
-        if depth and not _depth_gate_passes(binding, batches):
-            return missing_gate
+        missing = _unchecked_gate(binding, batches, added)
+        if missing:
+            return {'status': 'NOT_READY', 'missing_gate': missing, 'simulation_started': False}
         return technical.prepare_ready(binding, fixture_id, smoke_id)
 
 
@@ -205,7 +216,7 @@ def _dispatch(args, parent_binding):
     if command == 'validate':
         return validation.validate_run(binding, args.run_id, args.purpose)
     if command == 'preflight':
-        return _preflight(base, binding, args.fixture_id, args.smoke_id)
+        return _preflight(base, binding, parent_binding, args.fixture_id, args.smoke_id)
     authorized = ext_authorization(base, binding, 'core' if command in ('start-next', 'record') else 'technical')
     if command == 'record':
         return technical.record_core(authorized, args.run_id)

@@ -15,8 +15,9 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 IMPLEMENTATION = ROOT / "scripts" / "jdrt_ext_params.py"
 from scripts import jdrt_ext_params
+from scripts.jdrt_ext_depth_speed import limit_depth_m
 from scripts.jdrt_ext_params import (
-    ALLOWED_OVERRIDES, ARM_OVERRIDES, changed_paths, derive_config, verify_derived,
+    ALLOWED_OVERRIDES, ARM_LEVELS, ARM_OVERRIDES, changed_paths, derive_config, verify_derived,
     verify_sibling_isolation, write_derived,
 )
 
@@ -344,14 +345,25 @@ class DeriveConfigTests(ParentConfigTestCase):
 
 
 class ExtensionArmTests(ParentConfigTestCase):
+    def ready_registration(self):
+        return {"dataset_id": "ready", "ledger": "records/ready.jsonl",
+                "manifest": {"path": "data/ready/manifest.json", "sha256": "a" * 64}}
+
     def identity(self, arm):
         series = f"joso_jdrt_ext_v1_{arm}"
         return {**CLI_IDENTITY, "series_id": series, "registration_id": series,
                 "workspace": f"work/{arm}", "record_directory": f"records/{arm}",
-                "input_directory": "inputs/ext01", "cell_file": f"config/{series}_cells.json"}
+                "input_directory": "inputs/ext01", "cell_file": f"config/{series}_cells.json",
+                "pap": "docs/child-pap.md", "registry_document": "docs/child-registry.md"}
 
     def derive(self, arm, overrides=None, **changes):
-        return derive_config(self.parent, overrides or {}, {**self.identity(arm), **changes}, arm=arm)
+        defaults = deepcopy(ARM_LEVELS[arm])
+        if arm.startswith("ready"):
+            defaults["static_registration"] = self.ready_registration()
+        defaults.update(overrides or {})
+        if "static_registration" in changes:
+            defaults.pop("static_registration", None)
+        return derive_config(self.parent, defaults, {**self.identity(arm), **changes}, arm=arm)
 
     def test_allowed_overrides_by_arm(self):
         registration = deepcopy(self.parent["static_registration"])
@@ -364,7 +376,7 @@ class ExtensionArmTests(ParentConfigTestCase):
             "walk100": {WALK: 1},
             "ready0600": {"population.ready_interval_sec": [0, 600], "static_registration": registration},
             "ready18000": {"population.ready_interval_sec": [0, 18000], "static_registration": registration},
-            "depth": {"hazard.pedestrian_depth_m": 0.2, "population.walk_depth_speed": {"type4": True},
+              "depth": {"hazard.pedestrian_depth_m": limit_depth_m(), "population.walk_depth_speed": {"type4": True},
                       "acceptance_gates": {"depth_speed_cap_audit": "PASS"}},
         }
         self.assertEqual(ARM_OVERRIDES, {arm: set(overrides) for arm, overrides in cases.items()})
@@ -401,7 +413,7 @@ class ExtensionArmTests(ParentConfigTestCase):
                     verify_derived(self.parent, child, allowed_overrides={key}, arm=arm)
 
     def test_static_registration_cannot_bypass_arm_via_identity(self):
-        registration = {**self.parent["static_registration"], "dataset_id": "ready"}
+        registration = self.ready_registration()
         child = self.derive("ready0600", static_registration=registration)
         self.assertEqual(child["static_registration"], registration)
         for arm in ("base", "walk050", "depth"):
@@ -469,6 +481,10 @@ class ExtensionArmTests(ParentConfigTestCase):
                     with self.assertRaisesRegex(ValueError, key):
                         verify_derived(self.parent, {**self.derive("base"), key: value}, arm="base")
             self.derive("base", **{key: old + "_sibling"})
+        for key, parent_key in (("workspace", "record_directory"), ("record_directory", "workspace")):
+            with self.subTest(key=key, parent_key=parent_key), self.assertRaisesRegex(
+                    ValueError, rf"Child {key} and parent {parent_key} paths must be separate"):
+                self.derive("base", **{key: self.parent[parent_key] + "/nested"})
 
     def test_input_directory_must_differ_from_parent(self):
         for value in ("inputs/registered01", "INPUTS/REGISTERED01"):
@@ -505,6 +521,43 @@ class ExtensionArmTests(ParentConfigTestCase):
                 verify_derived(self.parent, {**self.derive("depth"), "acceptance_gates": gates}, arm="depth")
         with self.assertRaisesRegex(ValueError, "acceptance_gates"):
             self.derive("base", {"acceptance_gates": {"depth_speed_cap_audit": "PASS"}})
+        with self.assertRaisesRegex(ValueError, "may only add the depth_speed_cap_audit gate"):
+            self.derive("depth", {"acceptance_gates": {"arbitrary_gate": "PASS"}})
+
+    def test_ready_registration_cannot_reference_parent_documents(self):
+        parent = self.parent["static_registration"]
+        for patch, field in (
+            ({"ledger": parent["ledger"].upper()}, "ledger"),
+            ({"manifest": {**self.ready_registration()["manifest"], "path": parent["manifest"]["path"]}},
+             "manifest.path"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, rf"static_registration\.{field} must differ"):
+                self.derive("ready0600", {"static_registration": {**self.ready_registration(), **patch}})
+
+    def test_arm_levels_are_required_and_exact(self):
+        self.assertEqual(ARM_LEVELS["depth"]["hazard.pedestrian_depth_m"], limit_depth_m())
+        for arm, key, wrong in (
+            ("walk050", WALK, 1.0), ("walk100", WALK, 0.5),
+            ("ready0600", "population.ready_interval_sec", [0, 18000]),
+            ("ready18000", "population.ready_interval_sec", [0, 600]),
+            ("depth", "hazard.pedestrian_depth_m", 0.2),
+        ):
+            registration = {"static_registration": self.ready_registration()} if arm.startswith("ready") else {}
+            for overrides in (registration, {**registration, key: wrong}):
+                with self.subTest(arm=arm, overrides=overrides), self.assertRaisesRegex(
+                        ValueError, rf"{key} must be overridden"):
+                    derive_config(self.parent, overrides, self.identity(arm), arm=arm)
+
+    def test_child_workspace_and_records_cannot_be_nested(self):
+        for workspace, records in (("child/work", "child/work/records"), ("child/records/work", "child/records")):
+            with self.subTest(workspace=workspace, records=records), self.assertRaisesRegex(
+                    ValueError, "Child workspace and record_directory paths must be separate"):
+                self.derive("base", workspace=workspace, record_directory=records)
+
+    def test_child_pap_and_registry_must_differ_from_parent(self):
+        for key in ("pap", "registry_document"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, rf"{key} must differ"):
+                self.derive("base", **{key: self.parent[key].upper()})
 
     def test_omitting_arm_keeps_legacy_behavior(self):
         self.assertEqual(ALLOWED_OVERRIDES, {WALK})
@@ -521,6 +574,7 @@ class ExtensionArmTests(ParentConfigTestCase):
         output = self.temporary_json()
         command = [sys.executable, "-B", str(IMPLEMENTATION), "--arm", arm,
                    "--parent", str(PARENT), "--parent-sha256", digest, "--out", str(output),
+                   "--override", f"hazard.pedestrian_depth_m={limit_depth_m()}",
                    "--override", 'population.walk_depth_speed={"type4":true}',
                    "--override", 'acceptance_gates={"depth_speed_cap_audit":"PASS"}']
         for key, value in self.identity(arm).items():
