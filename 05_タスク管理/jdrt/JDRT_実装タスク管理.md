@@ -793,3 +793,8 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [ ] HDF・`road_samples.npz` の所在と容量の確認、水深時系列の生成器の実装（GPT）。
 - [ ] 実行器の新版（水深で速度更新・閉鎖は h_c）と検証器の実装・試験（GPT、Opus レビュー）。
 - [ ] 登録時：Type3 への適用の判断、B5 原文の再読、合成効果（速度低下＋閉鎖の緩和）の読み方の明記。
+
+## 2026-12-06 EX-04 流速と水位上昇速度（S4）と EX-02 の入力の所在
+
+- [x] EX-04 の調査メモ（実装しない判断）：`EX04_流速と水位上昇速度_調査メモ_20261206.md`。台帳 JD-20261206-ex04-memo。
+- [x] EX-02 の入力の所在を確認：`Calibrated.hdf`（約 54.6 MB、`Water Surface` 865×8174）と `inputs/registered01/{hazard.csv,road_samples.npz}` が開発PCにある。空き容量 152 GB。水深時系列の生成は開発PCでできる見込み。h5py は `04_プログラム/venv` にある（システムの Python には無い）。
