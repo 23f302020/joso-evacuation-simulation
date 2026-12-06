@@ -833,3 +833,11 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] arm ごとの許可キー表 `ARM_OVERRIDES`、`extension_family`・`arm` の必須化、`series_id`＝`registration_id` の検査、親子・別 arm の入れ子禁止（`verify_sibling_isolation`）、CLI の `--arm` を追加。arm 省略の呼び出しは従来どおり。試験 40 件合格（既存 25＋新規 15）。
 - 登録時に決めること（GPT の QUESTIONS）：`population.walk_depth_speed` の必須フィールド・単位・適用型、depth の閉鎖閾値の確定値、`depththr` を足すか、ゲート名 `depth_speed_cap_audit` と `protocol` の変更、ready arm の静的台帳・データセット ID・manifest の SHA（静的データ生成後に確定）。
 - 個別の独立レビューは T1〜T5 のまとめて行う。
+
+## 2026-12-06 S5 T3 子系列の入力生成・hazard 再計算（`jdrt_ext_inputs.py`・`jdrt_ext_hazard.py`）
+
+- [x] `04_プログラム/scripts/jdrt_ext_inputs.py`・`jdrt_ext_hazard.py`、`04_プログラム/tests/test_jdrt_ext_inputs.py`・`test_jdrt_ext_hazard.py`（8 件合格、実データ＋実 HDF）。GPT（Codex Fast）が scratchpad で実装、読み取り専用ディレクトリの SHA 不変を確認。
+- 確認済み：親の `registered01` の成果物をバイト一致でコピー（親 manifest の SHA と照合）／6 arm の入力を別ディレクトリで再生成してバイト一致／閾値 0.1 m で親の `hazard.csv` とバイト一致／√0.4 m で車行・目的地・walk_route は親と同一／改変・上書き・失敗時後始末の拒否。
+- 未確認：ready arm は合成の静的データセットでのみ試験（登録済みの静的 origin・台帳は開発PCに無い）。
+- T4 以降に回す項目（GPT の QUESTIONS）：`depththr` の契約（T1 で未定義）、`parent_binding`・`derivation_receipts` のキー名の確定、信頼する親 manifest の SHA と ready 用の静的台帳の出所（T4/T9）。`load_binding` 対応表は T4 の入力（scratchpad の NOTES.md）。
+- 個別の独立レビューは T1〜T5 のまとめて行う。
