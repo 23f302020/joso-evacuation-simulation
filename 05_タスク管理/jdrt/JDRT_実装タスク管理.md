@@ -798,3 +798,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 
 - [x] EX-04 の調査メモ（実装しない判断）：`EX04_流速と水位上昇速度_調査メモ_20261206.md`。台帳 JD-20261206-ex04-memo。
 - [x] EX-02 の入力の所在を確認：`Calibrated.hdf`（約 54.6 MB、`Water Surface` 865×8174）と `inputs/registered01/{hazard.csv,road_samples.npz}` が開発PCにある。空き容量 152 GB。水深時系列の生成は開発PCでできる見込み。h5py は `04_プログラム/venv` にある（システムの Python には無い）。
+
+## 2026-12-06 EX-02 水深時系列の生成器（S3 の入力側）
+
+- [x] 水深時系列の生成器・検証器と試験 19 件を実装・適用（`04_プログラム/scripts/jdrt_ext_depth_series.py`、`04_プログラム/tests/test_jdrt_ext_depth_series.py`、実装メモ `EX02_水深時系列_実装メモ_20261206.md`）。実データ 35,366 行×73 時刻が HDF からの再計算と全値一致。台帳：JD-20261206-ex02-depth-series。
+- [ ] 実行器の新版（水深で速度更新、h_c=0.632 m で閉鎖）と検証器の速度上限の実装（GPT、T3）。実行器の `walk_mps` 固定上限（`jdrt_realtime_choice.py` 1395–1397 行）、`setSpeed`（817・1019 行）、閉鎖の組み込み方を読んでから仕様を詰める。
+- [ ] 第 2 回の修正の再レビューは省略した（記録済み）。
