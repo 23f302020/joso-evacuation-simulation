@@ -822,3 +822,8 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] 設計（親を変えず「結び付けの差し込み」）：`EX_子系列の結び付け設計_S5_20261206.md`。台帳 JD-20261206-s5-binding-design。
 - [ ] T1 `jdrt_ext_params.py` 拡張、T2 `jdrt_ext_cells.py`（並行）→ T3 入力・hazard → T4 runtime → T5 ops → T6〜T8 EX-02 実行器・検査器・fixture → T9 登録候補。各段 GPT 実装＋Opus レビュー、段ごとにコミット。
 - [ ] 登録（S5 の最終）：ユーザーの明示判断（設計 §8）、容量（学校PCで実セル出力を測る）、CLAUDE.md への追加。
+
+## 2026-12-06 S5 T2 子系列のセル生成（`jdrt_ext_cells.py`）
+
+- [x] `04_プログラム/scripts/jdrt_ext_cells.py`・`04_プログラム/tests/test_jdrt_ext_cells.py`（5 件合格）。7 arm（base・walk050・walk100・ready0600・ready18000・depth・depththr）が親の 70 セルから各 15 セルを `cell_id` 以外同一で取り出せる。出力は既存ファイルを上書きしない。個別の独立レビューは T1〜T5 の段のまとめて行う（省略ではなく後回し）。
+- 注意：`depththr`（分解条件）を正式登録に含めるかは登録時の判断（設計 §8）。
