@@ -816,3 +816,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 
 - [x] Opus レビュー済み：必須 M1〜M4（検査器の EX-02 版、子の `hazard.csv` の列再計算、目的地の固定、緩和の規模の記載）を仕様案に取り込んだ。判断は仕様案文書の末尾と台帳 JD-20261206-ex02-review。
 - [ ] 実行器・検査器の EX-02 版の実装（S5 の段。系列の結び付けの改修と同時）。子の `hazard.csv` 生成器（`closure_sec`・`lower_sec`・`upper_sec`・`threshold_m`）はこの前に作れる。
+
+## 2026-12-06 S5 子系列の結び付け設計
+
+- [x] 設計（親を変えず「結び付けの差し込み」）：`EX_子系列の結び付け設計_S5_20261206.md`。台帳 JD-20261206-s5-binding-design。
+- [ ] T1 `jdrt_ext_params.py` 拡張、T2 `jdrt_ext_cells.py`（並行）→ T3 入力・hazard → T4 runtime → T5 ops → T6〜T8 EX-02 実行器・検査器・fixture → T9 登録候補。各段 GPT 実装＋Opus レビュー、段ごとにコミット。
+- [ ] 登録（S5 の最終）：ユーザーの明示判断（設計 §8）、容量（学校PCで実セル出力を測る）、CLAUDE.md への追加。
