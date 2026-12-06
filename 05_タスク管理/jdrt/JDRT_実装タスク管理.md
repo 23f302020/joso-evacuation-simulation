@@ -863,3 +863,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] `04_プログラム/scripts/jdrt_ext_depth_control.py`・`jdrt_ext_depth_executor.py`、`tests/test_jdrt_ext_depth_control.py`・`test_jdrt_ext_depth_executor.py`（12 件合格）。実行器は `jdrt_corrected_executor.py` のコピーに `# EXT-HOOK:<id>` のフック 18 箇所（初回出発・再経路化・300 秒格子の更新・観測上限など）。AST 差分試験：フックを除く／許可された置換を親の文に戻すと親と一致、許可表に無い差分・無印の書き換え・空の許可表は拒否。`binding=None` は例外。新 event `walk_speed_cap`（新ファイルなし）。`walk_depth_speed` の必須キーは `model`・`edge_depth_series`・`person_types`。
 - 未確認：実 SUMO・実 TraCI（ステージ交換・実速度）、実データでの閉鎖と水深の突合、技術 fixture、DRT からの徒歩切替の経路。
 - 登録時に決めること（QUESTIONS）：適用型（Type3・Type4 の両方か Type4 のみか。実装は両方受け付け、初期案は両方）、空の道路 ID・内部エッジでの閉鎖時の例外の扱いを実 SUMO で確認、T8 の fixture の水深 ID 整合、T6 の 2 ファイルを `EXT_IMPLEMENTATION` と実装 SHA 集合に入れる時期（T9）。
+
+## 2026-12-06 S5 T7 EX-02 の検査器（`jdrt_ext_depth_validate.py`）
+
+- [x] `04_プログラム/scripts/jdrt_ext_depth_validate.py`・`tests/test_jdrt_ext_depth_validate.py`（22 件合格、検査を一つずつ無効化すると反例試験が落ちることを確認）。親の `walk_speed_contract` を `with` の中だけ緩め（指示値＝type 最大値かつ 0＜指示値≤登録速度、他は親と同一）、別監査 `audit_depth_speed_cap`（指示値＝登録速度×f(h)、更新契機の漏れ、観測速度、閉鎖済み・h≥h_c の上限なし、`walk_plan` との一致、run・実装 SHA・入力 manifest SHA への結び付け）を行い、子の `validation_reports/` に新規ファイルで保存。
+- 未接続（T8 で配線）：ops の `validate` と技術バッチ（fixture・smoke）が depth arm で `validate_depth_run` を呼ぶ配線、運用側でゲートを読むときのネストした識別情報の再照合。未確認：実 SUMO・実 TraCI、T5 の既存試験は本セッションでは再実行済み（後述の全試験で確認）。
+- T8 で決めること（QUESTIONS）：fixture の水深系列の置き場所とエッジ ID 対応、`walk_short_*` が要求する「getter が指示値を厳密に下回る」条件を満たす水深・factor、適用対象の歩行が無い run の扱い、R2 の実証例の最小件数。
