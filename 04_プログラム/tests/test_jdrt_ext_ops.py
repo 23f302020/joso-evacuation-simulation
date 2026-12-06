@@ -464,3 +464,54 @@ class DepthOpsWiringTest(unittest.TestCase):
                     self.assertFalse(ext._depth_gate_passes(binding, report, dict(audit, **{key: value}), purpose))
                 t4.write_json(source / 'manifest.json', {'role': 'changed'})
                 self.assertFalse(ext._depth_gate_passes(binding, report, audit, purpose))
+
+
+class DepthRecordGateTest(DepthOpsWiringTest):
+    """S2: recording a depth core run must pass the child audit inside the batch swap."""
+
+    def run_record(self, arm, validator_result=None, recorded=None):
+        originals = ext.technical.fixtures, ext.technical.fixture_plan, ext.technical.validation
+        seen = {}
+
+        def record(binding, run_id):
+            seen['validate'] = ext.technical.validation.validate_run
+            if arm == 'depth':
+                seen['result'] = ext.technical.validation.validate_run(binding, run_id)
+            return recorded or {'status': 'RECORDED'}
+
+        with patch.object(ext.technical, 'record_core', side_effect=record), \
+             patch.object(ext.depth_validate, 'validate_depth_run',
+                          return_value=validator_result) as depth:
+            result = self.cli(arm, 'record', '--run-id', 'a', code=2 if validator_result is None
+                              and arm == 'depth' else 0)
+        self.assertEqual((ext.technical.fixtures, ext.technical.fixture_plan,
+                          ext.technical.validation), originals)
+        return result, seen, depth
+
+    def test_depth_record_runs_inside_the_swap_and_needs_a_passing_audit(self):
+        binding = self.bindings['depth']
+        report = {'run_id': 'a', 'status': 'PASS', 'depth_speed_cap_audit': {'status': 'PASS'}}
+        with patch.object(ext, '_depth_gate_passes', return_value=True) as gate:
+            result, seen, depth = self.run_record('depth', report)
+        self.assertEqual(result['status'], 'RECORDED')
+        self.assertIsNot(seen['validate'], ext.validation.validate_run)
+        depth.assert_called_once_with(binding, 'a', 'core')
+        self.assertEqual(gate.call_args.args[-1], 'core')
+
+    def test_depth_record_is_refused_when_the_audit_does_not_pass(self):
+        report = {'run_id': 'a', 'status': 'PASS', 'depth_speed_cap_audit': {'status': 'INVALID'}}
+        with patch.object(ext, '_depth_gate_passes', return_value=False):
+            originals = ext.technical.fixtures, ext.technical.fixture_plan, ext.technical.validation
+            with patch.object(ext.technical, 'record_core',
+                              side_effect=lambda b, r: ext.technical.validation.validate_run(b, r)), \
+                 patch.object(ext.depth_validate, 'validate_depth_run', return_value=report):
+                self.cli('depth', 'record', '--run-id', 'a', code=2)
+            self.assertEqual((ext.technical.fixtures, ext.technical.fixture_plan,
+                              ext.technical.validation), originals)
+
+    def test_non_depth_record_keeps_the_parent_validator(self):
+        with patch.object(ext.depth_validate, 'validate_depth_run') as depth:
+            result, seen, _ = self.run_record('base', {'status': 'PASS'})
+        self.assertEqual(result['status'], 'RECORDED')
+        self.assertIs(seen['validate'], ext.validation.validate_run)
+        depth.assert_not_called()

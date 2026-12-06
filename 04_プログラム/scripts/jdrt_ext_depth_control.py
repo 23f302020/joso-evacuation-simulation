@@ -54,6 +54,25 @@ def tick_reference_edge(road, last_external, previous_edge, previous_sec, now):
     return None
 
 
+def hold_internal_tick_cap(depth_series, road, reference, now, closed_edges):
+    """Keep the current instruction while clearing a junction behind a closed edge."""
+    return road.startswith(':') and (reference in closed_edges
+                                     or depth_series.depth(reference, now) >= limit_depth_m())
+
+
+def tick_walk_cap(depth_series, road, last_external, prior, now, registered_mps, closed_edges):
+    """Return (edge, depth, cap) for a new pre-step instruction, if due."""
+    if prior is None:
+        raise WalkSpeedCapError(f'Missing prior walking-speed cap on {road!r} at {now} s')
+    if prior['time_sec'] == now:
+        return None
+    reference = tick_reference_edge(road, last_external or prior['edge_id'],
+                                    prior['edge_id'], prior['time_sec'], now)
+    if reference is None or hold_internal_tick_cap(depth_series, road, reference, now, closed_edges):
+        return None
+    return (reference, *walking_cap(depth_series, reference, now, registered_mps, closed_edges))
+
+
 def walk_speed_cap_event(now, person_id, edge, depth_m, registered_mps, cap_mps, trigger):
     return {'time_sec': now, 'event': 'walk_speed_cap', 'person_id': person_id,
             'edge_id': edge, 'depth_m': depth_m, 'registered_mps': registered_mps,

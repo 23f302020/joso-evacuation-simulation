@@ -120,7 +120,7 @@ def _use_executor(run):
 
 
 @contextmanager
-def _use_batch(arm):
+def _use_batch(arm, *, depth_validator=None):
     with _RUN_LOCK:
         previous = technical.fixtures, technical.fixture_plan, technical.validation
         if arm == 'depth':
@@ -128,7 +128,7 @@ def _use_batch(arm):
             technical.fixture_plan = depth_fixtures.batch_plan
             # The parent validator still resolves its own validate_run normally.
             technical.validation = SimpleNamespace(**(vars(validation) | {
-                'validate_run': depth_validate.validate_depth_run,
+                'validate_run': depth_validator or depth_validate.validate_depth_run,
             }))
         elif technical.fixtures is depth_fixtures:
             technical.fixtures, technical.fixture_plan, technical.validation = (
@@ -170,7 +170,7 @@ def _offline_plan(binding):
 def _depth_gate_passes(binding, report, audit, purpose):
     try:
         run_id = report['run_id']
-        if (not isinstance(run_id, str) or report['status'] != 'PASS'
+        if (not isinstance(run_id, str) or report['status'] != 'PASS' or audit['status'] != 'PASS'
                 or report['purpose'] != purpose
                 or report['implementation_sha256'] != binding.implementation
                 or any(audit[key] != report[key] for key in
@@ -190,6 +190,14 @@ def _depth_gate_passes(binding, report, audit, purpose):
                 and (purpose == 'fixture' or audit['input_manifest_sha256'] == binding.input_manifest_sha256))
     except (OSError, ValueError, KeyError, TypeError):
         return False
+
+
+def _validate_depth_record(binding, run_id):
+    report = depth_validate.validate_depth_run(binding, run_id, 'core')
+    corrected.check(isinstance(report, dict) and report.get('run_id') == run_id
+                    and _depth_gate_passes(binding, report, report.get(DEPTH_GATE), 'core'),
+                    'A current depth_speed_cap_audit PASS is required to record this core run')
+    return report
 
 
 def _unchecked_gate(binding, batches, gates):
@@ -284,7 +292,8 @@ def _dispatch(args, parent_binding):
         return _preflight(base, binding, parent_binding, args.fixture_id, args.smoke_id)
     authorized = ext_authorization(base, binding, 'core' if command in ('start-next', 'record') else 'technical')
     if command == 'record':
-        return technical.record_core(authorized, args.run_id)
+        with _use_batch(args.arm, depth_validator=_validate_depth_record):
+            return technical.record_core(authorized, args.run_id)
 
     run = executor_for(args.arm)
 

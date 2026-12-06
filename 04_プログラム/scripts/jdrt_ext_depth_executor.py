@@ -30,7 +30,7 @@ from scripts.jdrt_realtime_choice import (
 )
 # EXT-HOOK:control-import
 from scripts.jdrt_ext_depth_control import (
-    WalkSpeedCapError, tick_reference_edge, verify_walk_depth_speed, walk_speed_cap_event, walking_cap,
+    WalkSpeedCapError, tick_walk_cap, verify_walk_depth_speed, walk_speed_cap_event, walking_cap,
 )
 # EXT-HOOK:series-import
 from scripts import jdrt_ext_depth_fixtures, jdrt_ext_depth_speed
@@ -86,9 +86,15 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None,
     elif fixture_directory is not None:
         raise ValueError('Fixture inputs cannot enter core or smoke runs')
     # EXT-HOOK:depth-input
-    depth_series = jdrt_ext_depth_speed.DepthSeries(
-        jdrt_ext_depth_fixtures.fixture_depth_path(directory, input_manifest)
-        if purpose == 'fixture' else binding.inputs / depth_settings['edge_depth_series'])
+    if purpose == 'fixture':
+        depth_series = jdrt_ext_depth_speed.DepthSeries(
+            jdrt_ext_depth_fixtures.fixture_depth_path(directory, input_manifest))
+    else:
+        depth_name = depth_settings['edge_depth_series']
+        depth_path = directory / depth_name
+        if sha(depth_path) != input_manifest.get('artifacts', {}).get(depth_name):
+            raise ValueError(f'Depth CSV SHA mismatch: {depth_path}')
+        depth_series = jdrt_ext_depth_speed.DepthSeries(depth_path)
     cell = planned_cell if purpose != 'fixture' else next(
         (c for c in parameters['cells'] if c['cell_id'] == cell_id), None)
     if cell is None:
@@ -934,15 +940,16 @@ def run(cell_id, run_id, purpose='core', smoke_end=1800, fixture_directory=None,
                     p['origin_vehicle_closed_wait_sec'] += manifest['step_sec'] * (origin in closed['passenger'])
             # EXT-HOOK:tick-cap
             for pid in walking_routes:
-                prior = walk_caps.get(pid)
-                if prior is None or prior['time_sec'] == now:
+                person_type = people[pid]['person_type']
+                if person_type not in depth_settings['person_types']:
                     continue
                 road = latest_p.get(pid, {}).get(tc.VAR_ROAD_ID) or t.person.getRoadID(pid)
-                reference = tick_reference_edge(road, last.get(pid, (prior['edge_id'],))[0],
-                                                prior['edge_id'], prior['time_sec'], now)
-                if reference is not None:
-                    cap, cap_record = compute_walk_cap(pid, reference, now, 'tick')
-                    issue_walk_cap(pid, cap, cap_record)
+                registered = parameters['population']['walk_mps'][person_type]
+                update = tick_walk_cap(depth_series, road, last.get(pid, ('',))[0],
+                                       walk_caps.get(pid), now, registered, closed['pedestrian'])
+                if update is not None:
+                    reference, depth_m, cap = update
+                    issue_walk_cap(pid, cap, walk_speed_cap_event(now, pid, reference, depth_m, registered, cap, 'tick'))
             t.simulationStep()
             upper = float(t.simulation.getTime())
             counts['steps'] += 1

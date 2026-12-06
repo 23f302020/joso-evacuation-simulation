@@ -13,7 +13,7 @@ import math
 from threading import RLock
 from uuid import uuid4
 
-from scripts.jdrt_ext_depth_control import verify_walk_depth_speed
+from scripts.jdrt_ext_depth_control import hold_internal_tick_cap, verify_walk_depth_speed
 from scripts.jdrt_ext_depth_fixtures import fixture_depth_sha
 from scripts.jdrt_ext_depth_speed import DepthSeries, _STEP_SEC, limit_depth_m, speed_cap
 from scripts.jdrt_ext_params import DEPTH_GATE, EXTENSION_FAMILY
@@ -137,13 +137,13 @@ def _audit_frames(folder, manifest, depths, closures, people, report):
             now = frame * step
             current = events.get(frame, ())
             arriving = {e['person_id'] for e in current if e['event'] == 'person_terminal'}
-            observed = set()
+            observed = {}
             if observed_frame == frame:
                 for row in observations:
                     pid, road = row['actor_id'], row['road_id']
                     check('observation_frames', pid in active and pid not in observed and bool(road)
                           and row['phase'] == 'after_step_before_control' and row['observation_kind'] == 'onroad', pid, now)
-                    observed.add(pid)
+                    observed[pid] = road
                     if road and not road.startswith(':'):
                         external[pid] = road
                     registered, applies = people[pid]
@@ -153,7 +153,7 @@ def _audit_frames(folder, manifest, depths, closures, people, report):
                     check('observed_speed', (not applies or previous is not None)
                           and 0 <= speed <= min(cap, registered) + 1e-6, pid, now, speed, cap)
                 observed_frame, observations = next(frames, (None, ()))
-            missing = active - observed - arriving
+            missing = active - observed.keys() - arriving
             if missing:
                 check('observation_frames', False, now, sorted(missing)[:10])
 
@@ -202,6 +202,10 @@ def _audit_frames(folder, manifest, depths, closures, people, report):
                     edge, previous = external.get(pid), instructions.get(pid)
                     if (previous is None or edge != previous['edge_id']
                             or now // _STEP_SEC != previous['time_sec'] // _STEP_SEC):
+                        closed = (edge,) if now >= closures.get(edge, math.inf) else ()
+                        if previous is not None and hold_internal_tick_cap(
+                                depths, observed.get(pid, ''), edge, now, closed):
+                            continue
                         expected[pid] = ('tick', edge)
             for pid in expected.keys() | issued.keys():
                 event = issued.get(pid)

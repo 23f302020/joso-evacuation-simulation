@@ -42,7 +42,7 @@ PLAN_CAP = (f'enforced_stage_speed_mps={REGISTERED}', 'enforced_stage_speed_mps=
 # to the original statement, with the rest of that statement checked by AST.
 ALLOWED_HOOKS = {
     'control-import': Hook(33, '純粋関数と例外を読み込む',
-        digest='41da5fc3ffe05bac0f05c40b112a4131faa77ec7699c8f14875da928b32d620e'),
+        digest='3f6f90f0f3d1ff30b093aa352e8445f2b6ed54779eb044e3a35923fc2b014460'),
     'series-import': Hook(33, '水深 CSV の読み手を読み込む',
         digest='a65db9fe03d76b93705a4a07ba37d86095d5e0854baaf81de7db0ff2699edcb2'),
     'family-import': Hook(33, '子系列の識別子を読み込む',
@@ -57,7 +57,7 @@ ALLOWED_HOOKS = {
     'depth-settings': Hook(44, '子の歩行速度設定を検査する',
         digest='061cdf7303c6e8734cae1ddb1417afe18cfa14468d2c9e908e280b9d577967f9'),
     'depth-input': Hook(73, 'fixture の水深は検証済みの入力先から、それ以外は binding から一度だけ読む',
-        digest='de925b3d442ce768284862c1d383e18216ee59be5f00e248ab81a25896b9da83'),
+        digest='37442fbede6191a12d7c52808c6c90b2f54fd8e49a7d769a46875435c7f304e0'),
     'cap-state': Hook(325, '直近に指示した上限を歩行者ごとに保持する',
         digest='ef428f246701287bac46a1c87707094f71b5b98e4e0ea536bb1506840c114727'),
     'compute-cap': Hook(361, '適用対象の上限とイベントを計算する',
@@ -75,7 +75,7 @@ ALLOWED_HOOKS = {
     'reroute-command': Hook(584, '再経路化直後の上限を指示する', replacement=(SET_REGISTERED, SET_CAP)),
     'reroute-plan': Hook(590, '再経路化の walk_plan に上限を記録する', replacement=PLAN_CAP),
     'tick-cap': Hook(891, '閉鎖・再経路化・予算停止後に R2 を適用する',
-        digest='84796adcefeb6f69680370126761cf684faf42b677a51cc71f95df7d2db9e8d8'),
+        digest='30db55caf391be7113fb9b2cbca3026dcaa923eb66d48ddf88a67d9710e59849'),
     'observed-cap': Hook(963, 'ステップに有効だった上限で観測速度を検査する',
         digest='f9071d3964c2a87abf8a66c5dbac5daa35e6ab849e32dfb82717a606e40924f7'),
 }
@@ -145,11 +145,21 @@ def check_hook_diff(parent_source, child_source, allowed):
     require(seen == ids, 'Hook without a standalone statement in the expected AST position')
 
 
+PARENT_EXECUTOR_SHA256 = 'a9ab5550f7880c0833b0fedfef778aff70c765de534644f9fe1a440a34c557fd'
+
+
 class HookDiffTest(unittest.TestCase):
     def test_executor_copy_diff(self):
         parent = PROJECT / 'scripts/jdrt_corrected_executor.py'
+        # The diff test is only meaningful against the registered parent executor.
+        self.assertEqual(hashlib.sha256(parent.read_bytes()).hexdigest(), PARENT_EXECUTOR_SHA256)
         child = Path(executor.__file__)
         check_hook_diff(parent.read_text(encoding='utf-8'), child.read_text(encoding='utf-8'), ALLOWED_HOOKS)
+
+    def test_same_edit_in_parent_and_child_is_caught_by_the_parent_pin(self):
+        parent = PROJECT / 'scripts/jdrt_corrected_executor.py'
+        edited = parent.read_text(encoding='utf-8').replace('1e-6', '1e-3', 1)
+        self.assertNotEqual(hashlib.sha256(edited.encode('utf-8')).hexdigest(), PARENT_EXECUTOR_SHA256)
 
     def test_allowlist_rejects_unapproved_edits(self):
         parent = 'x = 1\ny = 2\n'
@@ -262,6 +272,7 @@ class ExecutorTest(unittest.TestCase):
         (inputs / 'bounded.net.xml').write_text('<net/>', encoding='utf-8')
         write_depths(inputs / 'edge_depth_series.csv', a=(0.2, 0.2), b=(0.3, 0.4),
                      cut=(0, limit_depth_m()), alt=(0.55, 0.55), end=(0, 0))
+        binding.input_manifest = {'artifacts': {'edge_depth_series.csv': executor.sha(inputs / 'edge_depth_series.csv')}}
         rows = {
             'origins.csv': [{'origin_id': 'o', 'edge_id': 'a'}],
             'destinations_facility_first.csv': [{'origin_id': 'o', 'terminal_id': 'd',

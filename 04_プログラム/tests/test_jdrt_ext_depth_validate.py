@@ -210,6 +210,22 @@ class AuditTests(unittest.TestCase):
         self.events.pop()
         self.rejected('updates')
 
+    def test_junction_behind_closed_edge_holds_without_event(self):
+        # The parent treats a closed previous road as clear while the walker is on a junction.
+        self.closures['a'] = '300'
+        self.events = self.events[:3]
+        self.rows = [(299, 'a', 0.7), (299.5, ':junction', 0.6), (300, ':junction', 0.6), (300.5, ':junction', 0.6)]
+        report = self.audit()
+        self.assertEqual(report['status'], 'PASS', report)
+
+    def test_hold_cannot_hide_a_missing_update_on_an_external_edge(self):
+        self.closures['a'] = '300'
+        self.events = self.events[:3]
+        self.rows = [(299, 'a', 0.7), (299.5, ':junction', 0.6), (300, 'b', 0.6), (300.5, 'b', 0.6)]
+        report = self.audit()
+        self.assertEqual(report['status'], 'INVALID', report)
+        self.assertIs(report['checks']['updates'], False, report)
+
     def test_observation_above_immediately_preceding_cap(self):
         self.rows[-1] = (300.5, 'b', self.events[-1]['cap_mps'] + 1.1e-6)
         self.rejected('observed_speed')

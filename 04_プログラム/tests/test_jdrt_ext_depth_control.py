@@ -22,6 +22,7 @@ else:
 from scripts.jdrt_ext_depth_control import (
     WALK_DEPTH_SPEED_CONTRACT, WalkSpeedCapError, tick_reference_edge,
     verify_walk_depth_speed, walk_speed_cap_event, walking_cap,
+    hold_internal_tick_cap, tick_walk_cap,
 )
 from scripts.jdrt_ext_depth_speed import DepthSeries, limit_depth_m, speed_factor
 
@@ -68,6 +69,26 @@ class WalkingControlTest(unittest.TestCase):
         for road in ('', ':int'):
             with self.subTest(road=road), self.assertRaises(WalkSpeedCapError):
                 tick_reference_edge(road, '', 'a', 0, 300)
+
+    def test_junction_behind_closed_or_limit_edge_holds_the_previous_cap(self):
+        prior = {'time_sec': 0, 'edge_id': 'a'}
+        # On a junction the parent treats a closed previous edge as clear: hold, do not raise.
+        self.assertTrue(hold_internal_tick_cap(self.depths, ':j', 'a', 300, {'a'}))
+        self.assertTrue(hold_internal_tick_cap(self.depths, ':j', 'b', 300, set()))
+        self.assertFalse(hold_internal_tick_cap(self.depths, ':j', 'a', 300, set()))
+        self.assertFalse(hold_internal_tick_cap(self.depths, 'a', 'a', 300, {'a'}))
+        self.assertIsNone(tick_walk_cap(self.depths, ':j', 'a', prior, 300, 0.58, {'a'}))
+        self.assertIsNone(tick_walk_cap(self.depths, ':j', 'b', prior, 300, 0.58, set()))
+        # Holding must not hide a missing or closed external road: R4 still applies.
+        with self.assertRaises(WalkSpeedCapError):
+            tick_walk_cap(self.depths, 'a', 'a', prior, 300, 0.58, {'a'})
+        with self.assertRaises(WalkSpeedCapError):
+            tick_walk_cap(self.depths, 'b', 'b', prior, 300, 0.58, set())
+        with self.assertRaises(WalkSpeedCapError):
+            tick_walk_cap(self.depths, ':j', 'a', None, 300, 0.58, set())
+        edge, depth, cap = tick_walk_cap(self.depths, ':j', 'a', prior, 300, 0.58, set())
+        self.assertEqual((edge, depth), ('a', 0.2))
+        self.assertAlmostEqual(cap, 0.58 * speed_factor(0.2))
 
     def test_r4_limit_and_already_closed_before_the_grid(self):
         for edge, time, closed in [('b', 300, set()), ('c', 0, set()), ('b', 299.5, {'b'}),
