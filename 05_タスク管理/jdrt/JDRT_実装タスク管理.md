@@ -827,3 +827,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 
 - [x] `04_プログラム/scripts/jdrt_ext_cells.py`・`04_プログラム/tests/test_jdrt_ext_cells.py`（5 件合格）。7 arm（base・walk050・walk100・ready0600・ready18000・depth・depththr）が親の 70 セルから各 15 セルを `cell_id` 以外同一で取り出せる。出力は既存ファイルを上書きしない。個別の独立レビューは T1〜T5 の段のまとめて行う（省略ではなく後回し）。
 - 注意：`depththr`（分解条件）を正式登録に含めるかは登録時の判断（設計 §8）。
+
+## 2026-12-06 S5 T1 設定派生の arm 対応（`jdrt_ext_params.py` 拡張）
+
+- [x] arm ごとの許可キー表 `ARM_OVERRIDES`、`extension_family`・`arm` の必須化、`series_id`＝`registration_id` の検査、親子・別 arm の入れ子禁止（`verify_sibling_isolation`）、CLI の `--arm` を追加。arm 省略の呼び出しは従来どおり。試験 40 件合格（既存 25＋新規 15）。
+- 登録時に決めること（GPT の QUESTIONS）：`population.walk_depth_speed` の必須フィールド・単位・適用型、depth の閉鎖閾値の確定値、`depththr` を足すか、ゲート名 `depth_speed_cap_audit` と `protocol` の変更、ready arm の静的台帳・データセット ID・manifest の SHA（静的データ生成後に確定）。
+- 個別の独立レビューは T1〜T5 のまとめて行う。

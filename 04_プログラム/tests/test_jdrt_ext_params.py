@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -11,13 +12,18 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from scripts import jdrt_ext_params
-from scripts.jdrt_ext_params import changed_paths, derive_config, verify_derived, write_derived
-
-
 ROOT = Path(__file__).resolve().parents[1]
+IMPLEMENTATION = ROOT / "scripts" / "jdrt_ext_params.py"
+from scripts import jdrt_ext_params
+from scripts.jdrt_ext_params import (
+    ALLOWED_OVERRIDES, ARM_OVERRIDES, changed_paths, derive_config, verify_derived,
+    verify_sibling_isolation, write_derived,
+)
+
+
 OUT = Path(tempfile.gettempdir())
 PARENT = ROOT / "config" / "jdrt_realtime_choice_corrected_v1.json"
+PROJECT_SCRIPTS = ROOT / "scripts"
 WALK = "population.walk_mps.type4"
 CLI_IDENTITY = {
     "series_id": "test-series",
@@ -29,11 +35,10 @@ CLI_IDENTITY = {
 }
 
 
-class DeriveConfigTests(unittest.TestCase):
+class ParentConfigTestCase(unittest.TestCase):
     def setUp(self):
         self.raw = PARENT.read_bytes()
         self.parent = json.loads(self.raw)
-        self.output = self.temporary_json()
 
     def temporary_json(self):
         path = OUT / f"test_ext_params_{uuid4().hex}.json"
@@ -42,6 +47,12 @@ class DeriveConfigTests(unittest.TestCase):
 
     def tearDown(self):
         self.assertEqual(PARENT.read_bytes(), self.raw)
+
+
+class DeriveConfigTests(ParentConfigTestCase):
+    def setUp(self):
+        super().setUp()
+        self.output = self.temporary_json()
 
     def test_identity_only_is_byte_preserving(self):
         label = "作業/試験系列"
@@ -261,7 +272,7 @@ class DeriveConfigTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def cli_args(self, identity, parent_sha256):
-        args = [str(ROOT / "scripts" / "jdrt_ext_params.py"),
+        args = [str(IMPLEMENTATION),
                 "--parent", str(PARENT), "--override", f"{WALK}=0.73",
                 "--out", str(self.output)]
         if parent_sha256 is not None:
@@ -332,6 +343,215 @@ class DeriveConfigTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
 
 
+class ExtensionArmTests(ParentConfigTestCase):
+    def identity(self, arm):
+        series = f"joso_jdrt_ext_v1_{arm}"
+        return {**CLI_IDENTITY, "series_id": series, "registration_id": series,
+                "workspace": f"work/{arm}", "record_directory": f"records/{arm}",
+                "input_directory": "inputs/ext01", "cell_file": f"config/{series}_cells.json"}
+
+    def derive(self, arm, overrides=None, **changes):
+        return derive_config(self.parent, overrides or {}, {**self.identity(arm), **changes}, arm=arm)
+
+    def test_allowed_overrides_by_arm(self):
+        registration = deepcopy(self.parent["static_registration"])
+        registration["dataset_id"] += "_ready"
+        registration["manifest"] = {"path": "data/ready/manifest.json", "sha256": "a" * 64}
+        registration["ledger"] = "records/ready.jsonl"
+        cases = {
+            "base": {},
+            "walk050": {WALK: 0.5},
+            "walk100": {WALK: 1},
+            "ready0600": {"population.ready_interval_sec": [0, 600], "static_registration": registration},
+            "ready18000": {"population.ready_interval_sec": [0, 18000], "static_registration": registration},
+            "depth": {"hazard.pedestrian_depth_m": 0.2, "population.walk_depth_speed": {"type4": True},
+                      "acceptance_gates": {"depth_speed_cap_audit": "PASS"}},
+        }
+        self.assertEqual(ARM_OVERRIDES, {arm: set(overrides) for arm, overrides in cases.items()})
+        for arm, overrides in cases.items():
+            with self.subTest(arm=arm):
+                child = self.derive(arm, overrides)
+                verify_derived(self.parent, child, arm=arm)
+                self.assertEqual(child["extension_family"], "joso_jdrt_corrected_ext_v1")
+                self.assertEqual(child["arm"], arm)
+                self.assertEqual(child["series_id"], child["registration_id"])
+                for key, value in overrides.items():
+                    actual = child
+                    for part in key.split("."):
+                        actual = actual[part]
+                    if key == "acceptance_gates":
+                        value = {**self.parent[key], **value}
+                    self.assertEqual(actual, value)
+        self.assertEqual(self.parent, json.loads(self.raw))
+
+    def test_arm_cannot_use_another_arm_override(self):
+        ready = "population.ready_interval_sec"
+        for arm, key, value in (("walk050", ready, [0, 600]), ("ready0600", WALK, 0.5),
+                                ("base", WALK, 0.5), ("depth", ready, [0, 600])):
+            with self.subTest(arm=arm, key=key):
+                with self.assertRaisesRegex(ValueError, "not allowed"):
+                    self.derive(arm, {key: value})
+                child = self.derive(arm)
+                target = child
+                *sections, leaf = key.split(".")
+                for section in sections:
+                    target = target[section]
+                target[leaf] = value
+                with self.assertRaisesRegex(ValueError, "Unexpected changes"):
+                    verify_derived(self.parent, child, allowed_overrides={key}, arm=arm)
+
+    def test_static_registration_cannot_bypass_arm_via_identity(self):
+        registration = {**self.parent["static_registration"], "dataset_id": "ready"}
+        child = self.derive("ready0600", static_registration=registration)
+        self.assertEqual(child["static_registration"], registration)
+        for arm in ("base", "walk050", "depth"):
+            with self.subTest(arm=arm):
+                with self.assertRaisesRegex(ValueError, "static_registration"):
+                    self.derive(arm, static_registration=registration)
+                child = {**self.derive(arm), "static_registration": registration}
+                with self.assertRaisesRegex(ValueError, "static_registration"):
+                    verify_derived(self.parent, child, arm=arm)
+
+    def test_ready_static_registration_shape_and_manifest(self):
+        registration = self.parent["static_registration"]
+        for value in ({}, {**registration, "manifest": {}},
+                      {**registration, "manifest": {"path": "manifest.json", "sha256": "invalid"}},
+                      {**registration, "ledger": "../ledger.jsonl"}):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "static_registration"):
+                self.derive("ready0600", {"static_registration": value})
+
+    def test_invalid_interval_and_depth_threshold(self):
+        for arm, key, values in (
+            ("ready0600", "population.ready_interval_sec", (600, [600, 0], [False, 600], [0, 1, 600])),
+            ("depth", "hazard.pedestrian_depth_m", (-0.1, "0.2", True, float("inf"), float("nan"))),
+        ):
+            for value in values:
+                with self.subTest(arm=arm, value=value), self.assertRaisesRegex(ValueError, key):
+                    self.derive(arm, {key: value})
+
+    def test_extension_metadata_is_required_and_exact(self):
+        arm = "base"
+        child = self.derive(arm)
+        for key, bad in (("extension_family", "other"), ("arm", "unknown"), ("arm", "depth")):
+            with self.subTest(key=key, value=bad):
+                missing = child.copy()
+                del missing[key]
+                for invalid in (missing, {**child, key: bad}):
+                    with self.assertRaisesRegex(ValueError, key):
+                        verify_derived(self.parent, invalid, arm=arm)
+                with self.assertRaisesRegex(ValueError, key):
+                    derive_config(self.parent, {}, {**self.identity(arm), key: bad}, arm=arm)
+        for invalid_arm in ("unknown", 1, []):
+            with self.subTest(arm=invalid_arm), self.assertRaisesRegex(ValueError, "arm"):
+                derive_config(self.parent, {}, self.identity(arm), arm=invalid_arm)
+
+    def test_series_and_registration_ids_must_match_arm(self):
+        arm = "base"
+        child = self.derive(arm)
+        other = "joso_jdrt_ext_v1_walk100"
+        for changes in ({"series_id": other}, {"registration_id": other},
+                        {"series_id": other, "registration_id": other}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "series_id.*registration_id"):
+                verify_derived(self.parent, {**child, **changes}, arm=arm)
+        for key in ("series_id", "registration_id"):
+            missing = child.copy()
+            del missing[key]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                verify_derived(self.parent, missing, arm=arm)
+
+    def test_parent_workspace_and_record_paths_must_be_separate(self):
+        for key in ("workspace", "record_directory"):
+            old = self.parent[key]
+            for value in (old, old.upper(), old + "/nested", old.rsplit("/", 1)[0]):
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, key):
+                        self.derive("base", **{key: value})
+                    with self.assertRaisesRegex(ValueError, key):
+                        verify_derived(self.parent, {**self.derive("base"), key: value}, arm="base")
+            self.derive("base", **{key: old + "_sibling"})
+
+    def test_input_directory_must_differ_from_parent(self):
+        for value in ("inputs/registered01", "INPUTS/REGISTERED01"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "input_directory"):
+                self.derive("base", input_directory=value)
+
+    def test_sibling_paths_must_be_separate(self):
+        first = self.derive("base")
+        second = self.derive("walk050")
+        verify_sibling_isolation(iter([first, second]))
+        for key in ("workspace", "record_directory"):
+            old = first[key]
+            for value in (old, old.upper(), old + "/nested", old.rsplit("/", 1)[0]):
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, key):
+                    verify_sibling_isolation([first, {**second, key: value}])
+            verify_sibling_isolation([first, {**second, key: old + "_sibling"}])
+
+    def test_depth_speed_value_must_be_a_dict(self):
+        key = "population.walk_depth_speed"
+        for value in (0.5, [], "mapping", None):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "walk_depth_speed.*dict"):
+                    self.derive("depth", {key: value})
+                child = self.derive("depth")
+                child["population"]["walk_depth_speed"] = value
+                with self.assertRaisesRegex(ValueError, "walk_depth_speed.*dict"):
+                    verify_derived(self.parent, child, arm="depth")
+
+    def test_depth_can_only_add_acceptance_gates(self):
+        with self.assertRaisesRegex(ValueError, "acceptance_gates"):
+            self.derive("depth", {"acceptance_gates": {"teleports": 0}})
+        for gates in ({}, {**self.parent["acceptance_gates"], "teleports": 1}):
+            with self.subTest(gates=gates), self.assertRaisesRegex(ValueError, "acceptance_gates"):
+                verify_derived(self.parent, {**self.derive("depth"), "acceptance_gates": gates}, arm="depth")
+        with self.assertRaisesRegex(ValueError, "acceptance_gates"):
+            self.derive("base", {"acceptance_gates": {"depth_speed_cap_audit": "PASS"}})
+
+    def test_omitting_arm_keeps_legacy_behavior(self):
+        self.assertEqual(ALLOWED_OVERRIDES, {WALK})
+        child = derive_config(self.parent, {WALK: 1}, {"series_id": "legacy"})
+        verify_derived(self.parent, child)
+        self.assertEqual(changed_paths(self.parent, child), [WALK, "series_id"])
+        self.assertEqual(child["workspace"], self.parent["workspace"])
+        with self.assertRaisesRegex(ValueError, "not allowed"):
+            derive_config(self.parent, {"population.ready_interval_sec": [0, 600]}, {})
+
+    def test_cli_arm_writes_verified_json_with_new_keys(self):
+        arm = "depth"
+        digest = hashlib.sha256(self.raw).hexdigest()
+        output = self.temporary_json()
+        command = [sys.executable, "-B", str(IMPLEMENTATION), "--arm", arm,
+                   "--parent", str(PARENT), "--parent-sha256", digest, "--out", str(output),
+                   "--override", 'population.walk_depth_speed={"type4":true}',
+                   "--override", 'acceptance_gates={"depth_speed_cap_audit":"PASS"}']
+        for key, value in self.identity(arm).items():
+            command.extend(["--identity", f"{key}={value}"])
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = output.read_bytes()
+        child = json.loads(data)
+        verify_derived(self.parent, child, arm=arm, require_distinct_identity=True)
+        self.assertEqual(child["population"]["walk_depth_speed"], {"type4": True})
+        self.assertEqual(child["acceptance_gates"]["depth_speed_cap_audit"], "PASS")
+        paths, sha256, _ = result.stdout.splitlines()
+        self.assertEqual(json.loads(paths.removeprefix("changed_paths=")), changed_paths(self.parent, child))
+        self.assertEqual(sha256, "sha256=" + hashlib.sha256(data).hexdigest())
+
+    def test_arm_serialization_preserves_bom_crlf_and_unaffected_values(self):
+        arm = "base"
+        raw = b"\xef\xbb\xbf" + self.raw.replace(b"\n", b"\r\n")
+        parent_path = self.temporary_json()
+        legacy_path = self.temporary_json()
+        output = self.temporary_json()
+        parent_path.write_bytes(raw)
+        write_derived(parent_path, {}, self.identity(arm), legacy_path)
+        write_derived(parent_path, {}, self.identity(arm), output, arm=arm)
+        before, suffix = legacy_path.read_bytes().rsplit(b"\r\n}", 1)
+        extension = (b',\r\n  "extension_family": "joso_jdrt_corrected_ext_v1",'
+                     b'\r\n  "arm": "base"')
+        self.assertEqual(output.read_bytes(), before + extension + b"\r\n}" + suffix)
+        self.assertEqual(parent_path.read_bytes(), raw)
+
+
 def ast_shapes(nodes):
     return Counter(ast.dump(node) for node in nodes)
 
@@ -347,7 +567,10 @@ class WalkingSpeedReadTests(unittest.TestCase):
         }
         for filename, config in files.items():
             with self.subTest(file=filename):
-                source = (ROOT / "scripts" / filename).read_text(encoding="utf-8")
+                path = ROOT / "scripts" / filename
+                if not path.is_file():
+                    path = PROJECT_SCRIPTS / filename
+                source = path.read_text(encoding="utf-8")
                 nodes = list(ast.walk(ast.parse(source, filename)))
                 table = f"{config}['population']['walk_mps']"
                 table_reads = [
