@@ -841,3 +841,9 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - 未確認：ready arm は合成の静的データセットでのみ試験（登録済みの静的 origin・台帳は開発PCに無い）。
 - T4 以降に回す項目（GPT の QUESTIONS）：`depththr` の契約（T1 で未定義）、`parent_binding`・`derivation_receipts` のキー名の確定、信頼する親 manifest の SHA と ready 用の静的台帳の出所（T4/T9）。`load_binding` 対応表は T4 の入力（scratchpad の NOTES.md）。
 - 個別の独立レビューは T1〜T5 のまとめて行う。
+
+## 2026-12-06 S5 T4 子系列の結び付け（`jdrt_ext_runtime.py`）
+
+- [x] `04_プログラム/scripts/jdrt_ext_runtime.py`・`tests/test_jdrt_ext_runtime.py`（8 件合格、リポジトリの実データで確認）。`load_ext_binding(arm, root, parent_binding, parent_loader)` が子の設定・入力 manifest・SHA・親の来歴を読み取り専用で検査し、親の `SeriesBinding` を返す。親の `select_cell`・`output_directory` 等はそのまま再利用。親の SHA 集合は読み込み前後で不変。
+- 未解決（GPT の QUESTIONS）：T4 は runtime の SHA を `source_sha256` に要求するが、T3 の manifest 生成は 7 件で、試験では生成後に追記した。登録時（T9）に 8 件で生成・再検証する形に揃える。`depththr` の契約は未定義。ready 2 arm・実 HDF 由来の depth の結合は未確認。
+- 個別の独立レビューは T1〜T5 のまとめて行う。
