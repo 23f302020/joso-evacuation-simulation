@@ -696,5 +696,17 @@ class WalkingSpeedReadTests(unittest.TestCase):
         ), expected("str(speed)", 1))
 
 
+class ImplementationSetTest(unittest.TestCase):
+    def test_generation_and_verification_share_one_implementation_list(self):
+        from scripts import jdrt_ext_inputs, jdrt_ext_runtime
+        from scripts import jdrt_ext_params as params
+        self.assertIs(jdrt_ext_inputs.EXT_IMPLEMENTATION, params.EXT_IMPLEMENTATION)
+        self.assertIs(jdrt_ext_runtime.EXT_IMPLEMENTATION, params.EXT_IMPLEMENTATION)
+        root = Path(__file__).resolve().parents[2]
+        self.assertEqual(len(set(params.EXT_IMPLEMENTATION)), len(params.EXT_IMPLEMENTATION))
+        for name in params.EXT_IMPLEMENTATION:
+            self.assertTrue((root / name).is_file(), name)
+
+
 if __name__ == "__main__":
     unittest.main()

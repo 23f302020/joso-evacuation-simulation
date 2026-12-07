@@ -10,6 +10,19 @@ from copy import deepcopy
 from itertools import combinations
 from pathlib import Path, PureWindowsPath
 
+# One list for both sides: T3 writes these SHA-256 values into the child input manifest and T4
+# re-derives them. A file added here is covered by generation and verification at the same time.
+EXT_IMPLEMENTATION = (
+    "04_プログラム/scripts/jdrt_ext_runtime.py",
+    "04_プログラム/scripts/jdrt_ext_params.py",
+    "04_プログラム/scripts/jdrt_ext_cells.py",
+    "04_プログラム/scripts/jdrt_ext_inputs.py",
+    "04_プログラム/scripts/jdrt_ext_hazard.py",
+    "04_プログラム/scripts/jdrt_ext_depth_series.py",
+    "04_プログラム/scripts/jdrt_ext_depth_speed.py",
+    "04_プログラム/scripts/jdrt_ext_ready_dataset.py",
+)
+
 if __package__:
     from scripts.jdrt_ext_depth_speed import limit_depth_m
 else:

@@ -17,6 +17,7 @@ from scripts import (
 
 
 MANIFEST = "manifest.json"
+EXT_IMPLEMENTATION = jdrt_ext_params.EXT_IMPLEMENTATION
 ARMS = tuple(jdrt_ext_params.ARM_OVERRIDES)
 READY_ARMS = {"ready0600", "ready18000"}
 DEPTH_CSV = jdrt_ext_depth_series.CSV_NAME
@@ -240,17 +241,10 @@ def _prepare(arm, parent, child_config, child_cells, root, parent_static, depth_
     manifest.update({key: cfg[key] for key in (
         *CONTRACTS, "series_id", "registration_id", "extension_family", "arm", "static_registration",
     )})
-    scripts = (
-        Path(__file__).resolve(),
-        Path(__file__).resolve().with_name("jdrt_ext_runtime.py"),
-        *(Path(module.__file__).resolve() for module in (
-            jdrt_ext_hazard, jdrt_ext_cells, jdrt_ext_depth_series,
-            jdrt_ext_depth_speed, jdrt_ext_params, jdrt_ext_ready_dataset,
-        )),
-    )
     source_hashes = {
         _relative(root, path): _sha(path)
-        for path in (child_config, child_cells, parent_config, *scripts)
+        for path in (child_config, child_cells, parent_config,
+                     *(_root_path(root, name) for name in EXT_IMPLEMENTATION))
     }
     manifest.update(
         OFFLINE_STATUS,

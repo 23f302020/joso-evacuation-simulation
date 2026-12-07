@@ -7,6 +7,7 @@ from io import BytesIO, StringIO
 import json
 import shutil
 from types import SimpleNamespace
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 from scripts import jdrt_corrected_fixtures as parent
@@ -19,7 +20,9 @@ EXT_CASES = (
     'depth_edge_and_internal', 'depth_time_grid', 'depth_limit_error', 'depth_closed_error',
 )
 FAILURE_CASES = EXT_CASES[2:]
-CASES = (*parent.CASES, *EXT_CASES[:2])
+# READY fixture suite = the parent's 32 cases exactly (zero depth, f=1). EX-02 cases are a separate
+# evidence batch (see execute_ext_batch) because the parent receipt verifier fixes the suite size.
+CASES = parent.CASES
 CROSSING_CASE = parent.CROSSING_CASE
 _DEPTH_CSV = 'edge_depth_series.csv'
 _TEMPLATES = dict(zip(EXT_CASES, ('walk_reroute', 'walk_budget', 'walk_budget', 'walk_budget')))
@@ -178,7 +181,70 @@ def ext_plan(binding, suite_id):
 
 
 def batch_plan(binding, suite_id):
-    return [row for row in ext_plan(binding, suite_id) if row['case'] not in FAILURE_CASES]
+    """READY fixture batch: exactly the parent's cases, run by the child executor at zero depth."""
+    return [row for row in ext_plan(binding, suite_id) if row['case'] not in EXT_CASES]
+
+
+def evidence_plan(binding, batch_id):
+    """EX-02 depth evidence batch: two success fixtures and two expected R4 failures."""
+    rows = [row for row in ext_plan(binding, 'x') if row['case'] in EXT_CASES]
+    plan = []
+    for index, row in enumerate(rows, 1):
+        child = f'{batch_id}_x{index:02d}'
+        directory = technical.output_directory(binding, child, 'fixture').parent / 'fixture_inputs'
+        plan.append(dict(row, child_run_id=child, input_directory=technical.relative(directory)))
+    return plan
+
+
+_EXPECTED_ERRORS = {'depth_limit_error': 'reaches the depth limit', 'depth_closed_error': 'Unavailable pedestrian edge'}
+
+
+def execute_ext_batch(binding, batch_id):
+    """Run the EX-02 evidence cases (school PC) and write technical/<batch_id>/manifest.json."""
+    technical.require_execution_authorization(binding)
+    plan = evidence_plan(binding, batch_id)
+    root = binding.workspace / 'technical' / batch_id
+    with technical.record_helper().single_writer(binding.workspace):
+        technical.require_idle(binding)
+        technical.check(all(not (binding.workspace / 'technical' / item['child_run_id']).exists() for item in plan)
+                        and not root.exists(), 'Reused technical run ID')
+        root.mkdir(parents=True)
+        summary = dict(protocol=binding.parameters['protocol'], registration_id=binding.parameters['registration_id'],
+                       status='RUNNING', run_id=batch_id, purpose='fixture', kind='ext_depth_evidence',
+                       started_at_jst=technical.stamp(), research_adoption_permitted=False,
+                       implementation_sha256=binding.implementation,
+                       depth_factory_sha256=sha(Path(__file__)), cases=[], validations=[])
+        atomic_json(root / 'manifest.json', summary)
+        try:
+            for item in plan:
+                case, child = item['case'], item['child_run_id']
+                inputs = prepare_ext(case, child, binding)
+                if case in FAILURE_CASES:
+                    try:
+                        technical.run('fixture_' + case, child, 'fixture', fixture_directory=inputs, binding=binding)
+                    except ValueError as error:
+                        technical.check(_EXPECTED_ERRORS[case] in str(error), f'Unexpected R4 failure: {case}')
+                        summary['cases'].append(dict(case=case, status='PASS', child_run_id=child,
+                                                     expected_error=_EXPECTED_ERRORS[case]))
+                        atomic_json(root / 'manifest.json', summary)
+                        continue
+                    raise ValueError(f'Expected R4 failure did not occur: {case}')
+                result = technical.run('fixture_' + case, child, 'fixture', fixture_directory=inputs, binding=binding)
+                reviewed = evaluate(case, inputs.parent / 'execution', result)
+                technical.check(reviewed['status'] == 'PASS', f'Fixture failed: {case}')
+                proof = technical.validation.validate_run(binding, child, 'fixture')
+                technical.check(proof['status'] == 'PASS' and proof['core_adoption_permitted'] is False,
+                                f'Independent fixture validation failed: {child}')
+                summary['cases'].append(dict(reviewed, child_run_id=child))
+                summary['validations'].append(proof['validation_report'])
+                atomic_json(root / 'manifest.json', summary)
+            summary.update(status='COMPLETED', finished_at_jst=technical.stamp())
+        except BaseException as error:
+            summary.update(status='FAILED', finished_at_jst=technical.stamp(), error=str(error))
+            raise
+        finally:
+            atomic_json(root / 'manifest.json', summary)
+    return summary
 
 
 def evaluate(case, directory, result):

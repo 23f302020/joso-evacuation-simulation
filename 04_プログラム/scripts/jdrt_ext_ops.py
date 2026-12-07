@@ -7,6 +7,7 @@ from hashlib import sha256
 from importlib import import_module
 from io import BytesIO
 import json
+from pathlib import Path
 from threading import RLock
 from types import SimpleNamespace
 
@@ -234,7 +235,32 @@ def _unchecked_gate(binding, batches, gates):
     return None
 
 
-def _preflight(base, binding, parent, fixture_id, smoke_id):
+def _preflight(base, binding, parent, fixture_id, smoke_id, ext_id=None):
+    depth = binding.parameters['arm'] == 'depth'
+    if depth:
+        # Check the EX-02 evidence first: a parent-format READY must never be written while the
+        # child receipt cannot follow (the parent refuses to replace an existing READY).
+        if ext_id is None:
+            return {'status': 'NOT_READY', 'missing': 'ext_id', 'simulation_started': False}
+        try:
+            _ext_evidence(binding, ext_id)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return {'status': 'NOT_READY', 'missing': 'ext_evidence', 'reason': str(error),
+                    'simulation_started': False}
+    ready = binding.workspace / 'preflight_ready.json'
+    if depth and ready.is_file():
+        result = {'status': 'READY', 'parent_format': 'existing'}
+    else:
+        result = _preflight_parent_format(base, binding, parent, fixture_id, smoke_id)
+    if depth and result.get('status') == 'READY':
+        authorized = ext_authorization(base, binding, 'technical')
+        with technical.record_helper().single_writer(authorized.workspace):
+            technical.require_idle(authorized)
+            result = dict(result, ext_ready=write_ext_ready(authorized, ext_id))
+    return result
+
+
+def _preflight_parent_format(base, binding, parent, fixture_id, smoke_id):
     batches = technical.batch_manifests(binding, fixture_id, smoke_id)
     gates = binding.parameters.get('acceptance_gates', {}).keys()
     added = gates - parent.parameters.get('acceptance_gates', {}).keys()
@@ -255,10 +281,86 @@ def _preflight(base, binding, parent, fixture_id, smoke_id):
             return technical.prepare_ready(binding, fixture_id, smoke_id)
 
 
+EXT_READY_NAME = 'preflight_ext_ready.json'
+
+
+def _ext_manifest_path(binding, ext_id):
+    technical.output_directory(binding, ext_id, 'fixture')
+    return technical.project_path(f"{technical.relative(binding.workspace)}/technical/{ext_id}/manifest.json")
+
+
+def _ext_evidence(binding, ext_id):
+    """Re-verify the EX-02 evidence batch; return {path: sha} of everything it rests on."""
+    path = _ext_manifest_path(binding, ext_id)
+    batch = technical.read(path)
+    cases = depth_fixtures.EXT_CASES
+    corrected.check(batch.get('kind') == 'ext_depth_evidence' and batch['status'] == 'COMPLETED'
+                    and batch['purpose'] == 'fixture' and batch['run_id'] == ext_id
+                    and batch['registration_id'] == binding.parameters['registration_id']
+                    and batch['implementation_sha256'] == binding.implementation
+                    and batch['depth_factory_sha256'] == technical.sha(Path(depth_fixtures.__file__))
+                    and [row['case'] for row in batch['cases']] == list(cases)
+                    and all(row['status'] == 'PASS' for row in batch['cases'])
+                    and len(batch['validations']) == len(cases) - len(depth_fixtures.FAILURE_CASES),
+                    'EX-02 evidence batch is incomplete or not bound to this version')
+    files = {path: technical.sha(path)}
+    names = batch['validations']
+    successes = [row for row in batch['cases'] if row['case'] not in depth_fixtures.FAILURE_CASES]
+    corrected.check(len(set(names)) == len(names) and len(names) == len(successes)
+                    and [row.get('child_run_id') for row in batch['cases']]
+                    == [f'{ext_id}_x{index:02d}' for index in range(1, len(cases) + 1)],
+                    'EX-02 evidence batch is incomplete or not bound to this version')
+    for name, row in zip(names, successes):
+        report_path = technical.project_path(name)
+        inputs = technical.output_directory(binding, row['child_run_id'], 'fixture').parent / 'fixture_inputs'
+        corrected.check(technical.read(inputs / 'manifest.json').get('fixture_case') == row['case']
+                        and technical.read(report_path).get('run_id') == row['child_run_id'],
+                        'EX-02 validation report is not bound to its case')
+        corrected.check(report_path.is_relative_to(binding.workspace / 'validation_reports'),
+                        'Foreign EX-02 validation report path')
+        report = technical.read(report_path)
+        corrected.check(_depth_gate_passes(binding, report, report.get(DEPTH_GATE), 'fixture'),
+                        'EX-02 evidence lacks a current depth_speed_cap_audit PASS')
+        files[report_path] = technical.sha(report_path)
+    return files
+
+
+def write_ext_ready(binding, ext_id):
+    """Child receipt: binds the parent-format READY to the EX-02 evidence batch. Never overwrites."""
+    ready = binding.workspace / 'preflight_ready.json'
+    corrected.check(ready.is_file(), 'Parent-format READY is required before the EX-02 receipt')
+    target = binding.workspace / EXT_READY_NAME
+    corrected.check(not target.exists(), 'EX-02 READY already exists; preserve before an authorized replacement')
+    files = _ext_evidence(binding, ext_id)
+    receipt = dict(status='READY', registration_id=binding.parameters['registration_id'], ext_batch_id=ext_id,
+                   implementation_sha256=binding.implementation, ready_sha256=technical.sha(ready),
+                   evidence_sha256={technical.relative(p): d for p, d in files.items()})
+    technical.atomic_json(target, receipt)
+    return receipt
+
+
+def require_ext_ready(binding):
+    """Re-verify the child receipt (depth arm only; other arms need none)."""
+    if binding.parameters['arm'] != 'depth':
+        return None
+    target = binding.workspace / EXT_READY_NAME
+    corrected.check(target.is_file(), 'Current EX-02 READY receipt is required')
+    receipt = technical.read(target)
+    ready = binding.workspace / 'preflight_ready.json'
+    corrected.check(receipt.get('status') == 'READY' and ready.is_file()
+                    and receipt['registration_id'] == binding.parameters['registration_id']
+                    and receipt['implementation_sha256'] == binding.implementation
+                    and receipt['ready_sha256'] == technical.sha(ready), 'EX-02 READY receipt is stale')
+    files = _ext_evidence(binding, receipt['ext_batch_id'])
+    corrected.check({technical.relative(p): d for p, d in files.items()} == receipt['evidence_sha256'],
+                    'EX-02 evidence changed after the receipt')
+    return receipt
+
+
 def _check_write_paths(binding):
     # Parent helpers also use direct joins for locks, journals, and reports.
     for name in ('driver_logs', 'record_transactions', 'validation_reports', 'preflight',
-                 'preflight_ready.json', 'preflight_ready.json.tmp', 'technical', 'smoke', 'smoke/batches', 'runs'):
+                 'preflight_ready.json', 'preflight_ready.json.tmp', EXT_READY_NAME, 'technical', 'smoke', 'smoke/batches', 'runs'):
         technical.project_path(technical.relative(binding.workspace / name))
     for name in binding.parameters['record_files']:
         technical.project_path(name)
@@ -269,7 +371,7 @@ def _dispatch(args, parent_binding):
     base = load_ext_binding(args.arm, parent_binding=parent_binding)
     _require_isolated(args.arm, base, parent_binding)
     command = args.command
-    if command in ('fixture', 'smoke', 'start-next', 'record', 'preflight'):
+    if command in ('fixture', 'ext-fixture', 'smoke', 'start-next', 'record', 'preflight'):
         require_parent_idle(parent_binding)
     binding = ext_technical_binding(base)
     if command == 'status':
@@ -289,9 +391,11 @@ def _dispatch(args, parent_binding):
         validate_run = depth_validate.validate_depth_run if args.arm == 'depth' else validation.validate_run
         return validate_run(binding, args.run_id, args.purpose)
     if command == 'preflight':
-        return _preflight(base, binding, parent_binding, args.fixture_id, args.smoke_id)
+        return _preflight(base, binding, parent_binding, args.fixture_id, args.smoke_id,
+                          getattr(args, 'ext_id', None))
     authorized = ext_authorization(base, binding, 'core' if command in ('start-next', 'record') else 'technical')
     if command == 'record':
+        require_ext_ready(authorized)
         with _use_batch(args.arm, depth_validator=_validate_depth_record):
             return technical.record_core(authorized, args.run_id)
 
@@ -305,8 +409,12 @@ def _dispatch(args, parent_binding):
     with _use_executor(run_bound):
         require_parent_idle(parent_binding)
         if command == 'start-next':
+            require_ext_ready(authorized)
             return technical.start_core(authorized, args.run_id)
         with _use_batch(args.arm):
+            if command == 'ext-fixture':
+                corrected.check(args.arm == 'depth', 'ext-fixture exists only for the depth arm')
+                return depth_fixtures.execute_ext_batch(authorized, args.run_id)
             return technical.execute_batch(authorized, command, args.run_id)
 
 
@@ -316,7 +424,7 @@ def main(argv=None, *, parent_binding=None):
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('status')
     commands.add_parser('plan')
-    for action in ('plan-run', 'check', 'validate', 'fixture', 'smoke', 'start-next', 'record'):
+    for action in ('plan-run', 'check', 'validate', 'fixture', 'ext-fixture', 'smoke', 'start-next', 'record'):
         sub = commands.add_parser(action)
         sub.add_argument('--run-id', required=True)
         if action == 'plan-run':
@@ -327,6 +435,7 @@ def main(argv=None, *, parent_binding=None):
     ready = commands.add_parser('preflight')
     ready.add_argument('--fixture-id', required=True)
     ready.add_argument('--smoke-id', required=True)
+    ready.add_argument('--ext-id')
     args = parser.parse_args(argv)
     try:
         parent = corrected.load_binding() if parent_binding is None else parent_binding

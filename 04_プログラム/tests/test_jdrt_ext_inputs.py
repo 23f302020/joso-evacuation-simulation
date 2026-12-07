@@ -67,6 +67,11 @@ class InputsTest(unittest.TestCase):
             target.parent.mkdir(exist_ok=True)
             shutil.copyfile(source, target)
             cls.enterClassContext(patch.object(module, "__file__", str(target)))
+        # Generation and verification hash exactly EXT_IMPLEMENTATION, resolved under the project root.
+        for name in inputs.EXT_IMPLEMENTATION:
+            target = cls.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PROJECT.parent / name, target)
         cls.parent = cls.root / "spec/registered01"
         cls.parent_cfg_path = cls.root / "spec/jdrt_realtime_choice_corrected_v1.json"
         cls.parent_cfg = json.loads(cls.parent_cfg_path.read_bytes())

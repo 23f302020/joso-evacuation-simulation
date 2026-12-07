@@ -16,19 +16,7 @@ from scripts.jdrt_ext_inputs import (
     _inventory, _json, _ready_files, _reference, _relative, _root_path, _sha,
 )
 from scripts.jdrt_ext_depth_speed import _GRID_SEC
-from scripts.jdrt_ext_params import ARM_OVERRIDES, verify_derived, verify_sibling_isolation
-
-
-EXT_IMPLEMENTATION = (
-    "04_プログラム/scripts/jdrt_ext_runtime.py",
-    "04_プログラム/scripts/jdrt_ext_params.py",
-    "04_プログラム/scripts/jdrt_ext_cells.py",
-    "04_プログラム/scripts/jdrt_ext_inputs.py",
-    "04_プログラム/scripts/jdrt_ext_hazard.py",
-    "04_プログラム/scripts/jdrt_ext_depth_series.py",
-    "04_プログラム/scripts/jdrt_ext_depth_speed.py",
-    "04_プログラム/scripts/jdrt_ext_ready_dataset.py",
-)
+from scripts.jdrt_ext_params import ARM_OVERRIDES, EXT_IMPLEMENTATION, verify_derived, verify_sibling_isolation
 
 _PARENT_METADATA = ("counts", "depot_edge", "depot_source_paths")
 _OTHER_PARENT_METADATA = (

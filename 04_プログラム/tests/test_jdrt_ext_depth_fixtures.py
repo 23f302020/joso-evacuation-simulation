@@ -149,3 +149,52 @@ class DepthFixturesTest(unittest.TestCase):
         self.assertEqual(fixtures.evaluate(case, self.root, {})['status'], 'FAIL')
         save_events(event('long', 0, 0.2, 'initial'), event('long', 300, 0.4, 'tick'))
         self.assertEqual(fixtures.evaluate(case, self.root, {})['status'], 'PASS')
+
+
+class EvidenceBatchTest(DepthFixturesTest):
+    def run_batch(self, failures):
+        from contextlib import nullcontext
+        binding = SimpleNamespace(parameters={'protocol': 'p', 'registration_id': 'r'}, workspace=self.root,
+                                  implementation={'x': 'y'})
+        calls = []
+
+        def fake_run(cell, child, purpose, fixture_directory=None, binding=None):
+            calls.append(cell)
+            case = cell.removeprefix('fixture_')
+            if case in fixtures.FAILURE_CASES:
+                raise WalkSpeedCapError(failures[case])
+            return {}
+
+        validate = lambda b, child, purpose: dict(status='PASS', core_adoption_permitted=False,
+                                                  validation_report=f'validation_reports/{child}.json')
+        t = fixtures.technical
+        helper = SimpleNamespace(single_writer=lambda ws: nullcontext())
+        for name in ('require_execution_authorization', 'require_idle'):
+            self.enterContext(patch.object(t, name, return_value=None))
+        self.enterContext(patch.object(t, 'record_helper', return_value=helper))
+        self.enterContext(patch.object(t, 'run', side_effect=fake_run, create=True))
+        self.enterContext(patch.object(t.validation, 'validate_run', side_effect=validate))
+        self.enterContext(patch.object(fixtures, 'evaluate', side_effect=lambda case, d, r: dict(case=case, status='PASS', checks={})))
+        return binding, calls
+
+    def test_expected_r4_failures_are_recorded_and_everything_else_is_bound(self):
+        binding, calls = self.run_batch({'depth_limit_error': 'Pedestrian edge reaches the depth limit at 0 s',
+                                         'depth_closed_error': 'Unavailable pedestrian edge at 0 s'})
+        summary = fixtures.execute_ext_batch(binding, 'e')
+        self.assertEqual(summary['status'], 'COMPLETED')
+        self.assertEqual([c['case'] for c in summary['cases']], list(fixtures.EXT_CASES))
+        self.assertEqual(len(summary['validations']), 2)
+        self.assertEqual(summary['kind'], 'ext_depth_evidence')
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(fixtures.technical.read(self.root / 'technical' / 'e' / 'manifest.json')['status'],
+                         'COMPLETED')
+        with self.assertRaisesRegex(ValueError, 'Reused'):
+            fixtures.execute_ext_batch(binding, 'e')
+
+    def test_wrong_r4_error_fails_the_batch(self):
+        binding, _ = self.run_batch({'depth_limit_error': 'something else',
+                                     'depth_closed_error': 'Unavailable pedestrian edge at 0 s'})
+        with self.assertRaisesRegex(ValueError, 'Unexpected R4 failure'):
+            fixtures.execute_ext_batch(binding, 'e')
+        self.assertEqual(fixtures.technical.read(self.root / 'technical' / 'e' / 'manifest.json')['status'],
+                         'FAILED')

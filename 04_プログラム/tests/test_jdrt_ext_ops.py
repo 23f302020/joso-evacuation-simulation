@@ -226,12 +226,14 @@ class ExtensionOpsTest(unittest.TestCase):
             identity['manifest_sha256'] = t4.sha(manifest)
             proofs[purpose] = dict(identity, status='PASS', **{ext.DEPTH_GATE: dict(identity, status='PASS')})
         t4.write_json(f_path, proofs['fixture'])
-        with patch.object(ext.technical, 'prepare_ready', return_value={'status': 'READY'}) as ready:
+        with patch.object(ext.technical, 'prepare_ready', return_value={'status': 'READY'}) as ready, \
+             patch.object(ext, 'write_ext_ready', return_value={'status': 'READY'}) as ext_ready, \
+             patch.object(ext, '_ext_evidence', return_value={}):
             for report in (None, {}, {ext.DEPTH_GATE: {'status': 'FAIL'}}):
                 if report is not None:
                     t4.write_json(s_path, report)
                 before = self.data.snapshot()
-                result = self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=1)
+                result = self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', '--ext-id', 'e', code=1)
                 self.assertEqual(result['missing_gate'], ext.DEPTH_GATE)
                 self.assertEqual(self.data.snapshot(), before)
             ready.assert_not_called()
@@ -242,7 +244,7 @@ class ExtensionOpsTest(unittest.TestCase):
                 with self.subTest(key=key):
                     t4.write_json(s_path, dict(smoke_proof, **{
                         ext.DEPTH_GATE: dict(smoke_proof[ext.DEPTH_GATE], **{key: value})}))
-                    result = self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=1)
+                    result = self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', '--ext-id', 'e', code=1)
                     self.assertEqual(result['missing_gate'], ext.DEPTH_GATE)
             forged = dict(smoke_proof, input_manifest_sha256='0' * 64, **{
                 ext.DEPTH_GATE: dict(smoke_proof[ext.DEPTH_GATE], input_manifest_sha256='0' * 64)})
@@ -250,18 +252,24 @@ class ExtensionOpsTest(unittest.TestCase):
             self.assertFalse(ext._depth_gate_passes(binding, forged, forged[ext.DEPTH_GATE], 'smoke'))
             ready.assert_not_called()
             t4.write_json(s_path, smoke_proof)
-            self.assertEqual(self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's')['status'], 'READY')
+            self.assertEqual(self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's',
+                                      code=1)['status'], 'NOT_READY')  # no --ext-id: EX-02 evidence missing
+            ext_ready.assert_not_called()
+            ready.reset_mock()
+            self.assertEqual(self.cli('depth', 'preflight', '--fixture-id', 'f', '--smoke-id', 's',
+                                      '--ext-id', 'e')['status'], 'READY')
             ready.assert_called_once()
+            ext_ready.assert_called_once()
             no_gate = dict(binding.parameters, acceptance_gates={})
-            result = ext._preflight(base, replace(binding, parameters=no_gate), self.parent, 'f', 's')
+            result = ext._preflight(base, replace(binding, parameters=no_gate), self.parent, 'f', 's', 'e')
             self.assertEqual(result['missing_gate'], ext.DEPTH_GATE)
             gates = {**binding.parameters['acceptance_gates'], 'another_audit': 'PASS'}
             extra = replace(binding, parameters=dict(binding.parameters, acceptance_gates=gates))
             with patch.object(ext, 'ext_authorization', return_value=extra):
-                result = ext._preflight(base, extra, self.parent, 'f', 's')
+                result = ext._preflight(base, extra, self.parent, 'f', 's', 'e')
             self.assertEqual(result['status'], 'NOT_READY')
             self.assertEqual(result['missing_gate'], 'another_audit')
-        ordinary = self.cli('base', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', code=1)
+        ordinary = self.cli('base', 'preflight', '--fixture-id', 'f', '--smoke-id', 's', '--ext-id', 'e', code=1)
         self.assertNotIn('missing_gate', ordinary)
 
     def test_smoke_delegates_with_child_binding_and_only_writes_in_child_workspace(self):
@@ -491,8 +499,10 @@ class DepthRecordGateTest(DepthOpsWiringTest):
     def test_depth_record_runs_inside_the_swap_and_needs_a_passing_audit(self):
         binding = self.bindings['depth']
         report = {'run_id': 'a', 'status': 'PASS', 'depth_speed_cap_audit': {'status': 'PASS'}}
-        with patch.object(ext, '_depth_gate_passes', return_value=True) as gate:
+        with patch.object(ext, '_depth_gate_passes', return_value=True) as gate, \
+             patch.object(ext, 'require_ext_ready') as receipt:
             result, seen, depth = self.run_record('depth', report)
+        receipt.assert_called_once()
         self.assertEqual(result['status'], 'RECORDED')
         self.assertIsNot(seen['validate'], ext.validation.validate_run)
         depth.assert_called_once_with(binding, 'a', 'core')
@@ -500,7 +510,8 @@ class DepthRecordGateTest(DepthOpsWiringTest):
 
     def test_depth_record_is_refused_when_the_audit_does_not_pass(self):
         report = {'run_id': 'a', 'status': 'PASS', 'depth_speed_cap_audit': {'status': 'INVALID'}}
-        with patch.object(ext, '_depth_gate_passes', return_value=False):
+        with patch.object(ext, '_depth_gate_passes', return_value=False), \
+             patch.object(ext, 'require_ext_ready'):
             originals = ext.technical.fixtures, ext.technical.fixture_plan, ext.technical.validation
             with patch.object(ext.technical, 'record_core',
                               side_effect=lambda b, r: ext.technical.validation.validate_run(b, r)), \
@@ -515,3 +526,130 @@ class DepthRecordGateTest(DepthOpsWiringTest):
         self.assertEqual(result['status'], 'RECORDED')
         self.assertIs(seen['validate'], ext.validation.validate_run)
         depth.assert_not_called()
+
+
+class ExtReadyReceiptTest(DepthOpsWiringTest):
+    """M1 案A: parent-format READY has 32 cases; EX-02 evidence is a separate, re-verified receipt."""
+
+    def test_ready_suite_is_the_parents_32_cases(self):
+        binding = self.bindings['depth']
+        plan = ext.depth_fixtures.batch_plan(binding, 'r')
+        self.assertEqual([row['case'] for row in plan], list(ext.depth_fixtures.parent.CASES))
+        self.assertEqual(tuple(ext.depth_fixtures.CASES), tuple(ext.depth_fixtures.parent.CASES))
+        evidence = ext.depth_fixtures.evidence_plan(binding, 'e')
+        self.assertEqual([row['case'] for row in evidence], list(ext.depth_fixtures.EXT_CASES))
+        self.assertEqual(len({row['child_run_id'] for row in (*plan, *evidence)}), len(plan) + len(evidence))
+
+    def test_non_depth_arm_needs_no_receipt_and_has_no_ext_fixture(self):
+        self.assertIsNone(ext.require_ext_ready(self.bindings['base']))
+        self.assertIn('depth arm', self.cli('base', 'ext-fixture', '--run-id', 'e', code=2))
+
+    def test_missing_or_stale_receipt_is_refused(self):
+        binding = self.bindings['depth']
+        binding.workspace.mkdir(parents=True, exist_ok=True)
+        target = binding.workspace / ext.EXT_READY_NAME
+        self.addCleanup(lambda: target.unlink(missing_ok=True))
+        with self.assertRaisesRegex(ValueError, 'EX-02 READY receipt is required'):
+            ext.require_ext_ready(binding)
+        ready = binding.workspace / 'preflight_ready.json'
+        self.addCleanup(lambda: ready.unlink(missing_ok=True))
+        t4.write_json(ready, {'status': 'READY'})
+        receipt = dict(status='READY', registration_id=binding.parameters['registration_id'],
+                       ext_batch_id='e', implementation_sha256=binding.implementation,
+                       ready_sha256=t4.sha(ready), evidence_sha256={})
+        for key, value in (('ready_sha256', '0' * 64), ('implementation_sha256', {}),
+                           ('registration_id', 'other'), ('status', 'NOT_READY')):
+            t4.write_json(target, dict(receipt, **{key: value}))
+            with self.assertRaisesRegex(ValueError, 'stale'):
+                ext.require_ext_ready(binding)
+
+    def test_evidence_changes_after_the_receipt_are_refused(self):
+        binding = self.bindings['depth']
+        binding.workspace.mkdir(parents=True, exist_ok=True)
+        target = binding.workspace / ext.EXT_READY_NAME
+        ready = binding.workspace / 'preflight_ready.json'
+        for path in (target, ready):
+            self.addCleanup(lambda p=path: p.unlink(missing_ok=True))
+        t4.write_json(ready, {'status': 'READY'})
+        t4.write_json(target, dict(status='READY', registration_id=binding.parameters['registration_id'],
+                                   ext_batch_id='e', implementation_sha256=binding.implementation,
+                                   ready_sha256=t4.sha(ready), evidence_sha256={'a': '1' * 64}))
+        with patch.object(ext, '_ext_evidence', return_value={self.root / 'a': '2' * 64}), \
+             patch.object(ext.technical, 'relative', side_effect=lambda p: 'a'):
+            with self.assertRaisesRegex(ValueError, 'changed after the receipt'):
+                ext.require_ext_ready(binding)
+
+    def test_receipt_is_never_overwritten_and_needs_the_parent_ready(self):
+        binding = self.bindings['depth']
+        binding.workspace.mkdir(parents=True, exist_ok=True)
+        target = binding.workspace / ext.EXT_READY_NAME
+        ready = binding.workspace / 'preflight_ready.json'
+        for path in (target, ready):
+            self.addCleanup(lambda p=path: p.unlink(missing_ok=True))
+        with self.assertRaisesRegex(ValueError, 'Parent-format READY is required'):
+            ext.write_ext_ready(binding, 'e')
+        t4.write_json(ready, {'status': 'READY'})
+        t4.write_json(target, {'status': 'READY'})
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            ext.write_ext_ready(binding, 'e')
+
+    def make_evidence(self, ext_id='e'):
+        binding = self.bindings['depth']
+        batch = ext._ext_manifest_path(binding, ext_id)
+        self.addCleanup(shutil.rmtree, batch.parent, True)
+        batch.parent.mkdir(parents=True)
+        reports = binding.workspace / 'validation_reports'
+        reports.mkdir(parents=True, exist_ok=True)
+        cases, names = [], []
+        for index, case in enumerate(ext.depth_fixtures.EXT_CASES, 1):
+            child = f'{ext_id}_x{index:02d}'
+            cases.append(dict(case=case, status='PASS', child_run_id=child))
+            if case in ext.depth_fixtures.FAILURE_CASES:
+                continue
+            inputs = ext.technical.output_directory(binding, child, 'fixture').parent / 'fixture_inputs'
+            inputs.mkdir(parents=True)
+            self.addCleanup(shutil.rmtree, inputs.parent, True)
+            t4.write_json(inputs / 'manifest.json', {'fixture_case': case})
+            report = reports / f'{child}.json'
+            self.addCleanup(lambda p=report: p.unlink(missing_ok=True))
+            t4.write_json(report, {'run_id': child, ext.DEPTH_GATE: {'status': 'PASS'}})
+            names.append(report.relative_to(self.root).as_posix())
+        good = dict(kind='ext_depth_evidence', status='COMPLETED', purpose='fixture', run_id=ext_id,
+                    registration_id=binding.parameters['registration_id'],
+                    implementation_sha256=binding.implementation,
+                    depth_factory_sha256=ext.technical.sha(Path(ext.depth_fixtures.__file__)),
+                    cases=cases, validations=names)
+        t4.write_json(batch, good)
+        return binding, batch, good
+
+    def test_evidence_batch_must_be_complete_and_bound(self):
+        binding, batch, good = self.make_evidence()
+        with patch.object(ext, '_depth_gate_passes', return_value=True):
+            self.assertEqual(len(ext._ext_evidence(binding, 'e')), 3)  # the unchanged batch passes
+            cases = good['cases']
+            for key, value in (('status', 'FAILED'), ('kind', 'x'), ('run_id', 'z'), ('purpose', 'smoke'),
+                               ('registration_id', 'other'), ('implementation_sha256', {}),
+                               ('depth_factory_sha256', '0' * 64), ('cases', cases[:3]),
+                               ('cases', [dict(c, status='FAIL') for c in cases]),
+                               ('cases', [dict(c, child_run_id='f_x') for c in cases]),
+                               ('validations', good['validations'][:1]),
+                               ('validations', [good['validations'][0]] * 2)):
+                with self.subTest(key=key):
+                    t4.write_json(batch, dict(good, **{key: value}))
+                    with self.assertRaisesRegex(ValueError, 'incomplete or not bound'):
+                        ext._ext_evidence(binding, 'e')
+            t4.write_json(batch, dict(good, validations=good['validations'][::-1]))
+            with self.assertRaisesRegex(ValueError, 'not bound to its case'):
+                ext._ext_evidence(binding, 'e')
+            t4.write_json(batch, good)
+            with patch.object(ext, '_depth_gate_passes', return_value=False):
+                with self.assertRaisesRegex(ValueError, 'depth_speed_cap_audit'):
+                    ext._ext_evidence(binding, 'e')
+
+    def test_preflight_checks_evidence_before_writing_the_parent_ready(self):
+        binding = base = self.bindings['depth']
+        with patch.object(ext, '_preflight_parent_format') as parent_ready:
+            self.assertEqual(ext._preflight(base, binding, self.parent, 'f', 's')['missing'], 'ext_id')
+            result = ext._preflight(base, binding, self.parent, 'f', 's', 'missing_batch')
+            self.assertEqual((result['status'], result['missing']), ('NOT_READY', 'ext_evidence'))
+            parent_ready.assert_not_called()

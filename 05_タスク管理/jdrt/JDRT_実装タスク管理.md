@@ -889,3 +889,14 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - S2：depth の `record` を検査器の差し替えの中で呼び、記録前に水深監査の PASS と run・実装・入力 SHA の一致を要求（拒否・差し替えの非漏洩・他 arm 不変の試験）。
 - M2：差分検査の試験が親の実行器の SHA（`a9ab5550…`）を固定。L1：core/smoke の水深 CSV を読む直前に manifest の SHA と照合（専用の拒否試験は未作成、既存試験が manifest 設定を必要とすることで経路が動くことは確認）。L3：適用対象の `prior is None` は例外。
 - 残：M1（READY の fixture 件数＝T9 で案 A）、M3（学校PCで event 許容を確認）、L2・L4〜L6。
+
+## 2026-12-07 S5 T9 READY fixture 案A・実装SHA集合の一本化・登録候補
+
+- [x] ユーザー指示「判断軸を記録し、コミットプッシしながら行う。前タスクを今まで通りの進め方で終わらせる」に従い、T9 を開発PCで実装（登録・認可・実行は行っていない）。
+- **判断（M1）**：曖昧さ＝親の `verify_preflight_receipt` が fixture 32 件固定で、子の34／36件では受領書が常に NOT_READY。選択肢＝案A（READY は親の32件のみ、EX-02 専用4件は別バッチ）／案B（定数の差し替え）／案C（派生 manifest）。採用＝案A（親コード・親の検査を変えずに済む）。EX-02 専用は `technical/<ext_id>`（`ext-fixture` コマンド）に置き、子の受領書 `preflight_ext_ready.json` が親形式 READY の SHA と EX バッチ・検証報告の SHA を束縛、`start-next`・`record` で再検証。
+- 実装SHA集合：`jdrt_ext_params.EXT_IMPLEMENTATION` の1か所を生成（T3）と検証（T4）が共用。`jdrt_ext_params.py` が変わったため、既存の子の入力マニフェストは再生成が必要。
+- 登録候補 `jdrt_ext_registration.py`：候補のみ（`NOT_REGISTERED`）。formal_registration／execution_authorization は書かない、上書きしない、`--write` 明示が必要。登録時にユーザーが決める8項目（アーム構成90/105セル、水準、Type3適用、出力先・順序、制限ファイル、親証跡のコミット、新静的台帳、認可）は OPEN のまま。
+- Opus 独立レビュー（重大1・中4・軽5）の対応：重大＝EX証跡の検査を親形式 READY の書き込み前に移し、親 READY のみ残る詰まりを解消（既存 READY があれば子の受領書だけ書く）／中1＝空振りだった証跡試験を、無変更の証跡が通ることを先に確認し1項目ずつ変える形に（検査を外すと落ちることを確認）／中2＝検証報告とケース・child_run_id・fixture_case の対応と重複を照合。軽4＝試験定義の位置を修正。
+- **保留**：中2の失敗系2件（R4）の裏付けファイルの束縛、中3（実行器側での受領書検査）、中4（例外型・実行マニフェストの確認）、軽1・2・5、学校PCでの `ext-fixture` 実行確認、`counter.prove` が `technical/<ext_id>` で挙動を変えないかの確認。
+- 状態：開発PCのローカルのみ（SUMO・登録・認可なし）。試験：ext 全モジュール緑（修正前196件、修正後に ops 34件を含め再実行）。
+
