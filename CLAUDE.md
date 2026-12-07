@@ -94,6 +94,7 @@ status → start-next（1セル）→ check → validate → record → status
 学校PCの研究CLI（record・sync・sequence）が書く次の8ファイルは、**開発PCで編集・commit・syncしない**（この間は学校PCだけが書く。ユーザー了承 2026-11-17）：`context.md`・`00_全体整理/決定ログ.md`・`00_全体整理/現状把握_静的・動的シミュレーション整理.md`／`.html`・`05_タスク管理/jdrt/JDRT-受付代替行動_停車履歴v5_full実験記録.md`・`…_詳細タスク.md`・`…_セル検証台帳.jsonl`・`06_研究結果/jdrt/goal_20261017/operations.jsonl`。
 **追加（2026-11-21、ユーザー許可「書き込み制限の一覧へのついか」。C2の技術再登録 v6 で新設する記録ファイル2つ。作成されたら同じ扱い）：** `05_タスク管理/jdrt/JDRT-受付代替行動_停車中除去v6_full実験記録.md`・`…_停車中除去v6_セル検証台帳.jsonl`（名称は `05_タスク管理/jdrt/C2_流し直し手順設計_20261121.md` §3.3 の案。作成時に確定し、ここを更新する）。
 **追加（2026-12-05、ユーザー許可「足す」。v7 の技術再登録 `choice_nopedjam_v7_20261129` で作成済みの記録ファイル2つ。同じ扱い）：** `05_タスク管理/jdrt/JDRT-受付代替行動_歩行者強制通過無効v7_full実験記録.md`・`…_歩行者強制通過無効v7_セル検証台帳.jsonl`。
+**追加（2026-12-07、ユーザー許可「最終判断も判断は記録しながら進めていいよ」。子系列 EX の記録ファイル。作成されたら同じ扱い）：** 子系列の記録ディレクトリ `06_研究結果/jdrt/joso_jdrt_ext_v1_<arm>/` の `experiment_record.md`・`cell_progress.md`・`validation_summary.md`・`execution_history.md`・`results_index.md`・`cell_validation.jsonl`、および親 `06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/` の同じ6ファイル。登録前の `registration_candidate.json` は対象外。
 他の作業（予稿・調査など）のメモや現在地は、別の文書（例：`05_タスク管理/` や `02_情報調査/`）に書き、系列の終了後に context.md へ統合する。判断の全文：`05_タスク管理/jdrt/学校PC_研究開始前の運用判断_D-A〜D-E_20261113.md`、台帳 `JD-20261113-prestart-ops`・`JD-20261117-record-edit-conflict`。
 
 ## 変更・検証・記録

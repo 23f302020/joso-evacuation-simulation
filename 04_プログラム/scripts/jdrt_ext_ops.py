@@ -368,6 +368,7 @@ def _check_write_paths(binding):
 
 def _dispatch(args, parent_binding):
     corrected.check(parent_binding is not None, 'A parent binding is required for the extension gates')
+    corrected.check(args.command != 'ext-fixture' or args.arm == 'depth', 'ext-fixture exists only for the depth arm')
     base = load_ext_binding(args.arm, parent_binding=parent_binding)
     _require_isolated(args.arm, base, parent_binding)
     command = args.command
@@ -413,7 +414,6 @@ def _dispatch(args, parent_binding):
             return technical.start_core(authorized, args.run_id)
         with _use_batch(args.arm):
             if command == 'ext-fixture':
-                corrected.check(args.arm == 'depth', 'ext-fixture exists only for the depth arm')
                 return depth_fixtures.execute_ext_batch(authorized, args.run_id)
             return technical.execute_batch(authorized, command, args.run_id)
 

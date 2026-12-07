@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 from scripts import jdrt_corrected_fixtures as parent
 from scripts import jdrt_corrected_technical as technical
+from scripts.jdrt_ext_depth_control import WalkSpeedCapError
 from scripts.jdrt_ext_depth_speed import _GRID_SEC, _HEADER, _STEP_SEC, limit_depth_m
 from scripts.jdrt_realtime_choice import atomic_json, sha, write_csv
 
@@ -222,7 +223,7 @@ def execute_ext_batch(binding, batch_id):
                 if case in FAILURE_CASES:
                     try:
                         technical.run('fixture_' + case, child, 'fixture', fixture_directory=inputs, binding=binding)
-                    except ValueError as error:
+                    except WalkSpeedCapError as error:
                         technical.check(_EXPECTED_ERRORS[case] in str(error), f'Unexpected R4 failure: {case}')
                         summary['cases'].append(dict(case=case, status='PASS', child_run_id=child,
                                                      expected_error=_EXPECTED_ERRORS[case]))

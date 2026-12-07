@@ -151,7 +151,12 @@ class DepthFixturesTest(unittest.TestCase):
         self.assertEqual(fixtures.evaluate(case, self.root, {})['status'], 'PASS')
 
 
-class EvidenceBatchTest(DepthFixturesTest):
+class EvidenceBatchTest(unittest.TestCase):
+    # Reuse the fixture harness without re-running its tests.
+    setUp = DepthFixturesTest.setUp
+    output_directory = DepthFixturesTest.output_directory
+    prepare_parent = DepthFixturesTest.prepare_parent
+
     def run_batch(self, failures):
         from contextlib import nullcontext
         binding = SimpleNamespace(parameters={'protocol': 'p', 'registration_id': 'r'}, workspace=self.root,
@@ -198,3 +203,25 @@ class EvidenceBatchTest(DepthFixturesTest):
             fixtures.execute_ext_batch(binding, 'e')
         self.assertEqual(fixtures.technical.read(self.root / 'technical' / 'e' / 'manifest.json')['status'],
                          'FAILED')
+
+    def test_unexpected_success_and_other_errors_fail_the_batch(self):
+        binding, _ = self.run_batch({})
+        with patch.object(fixtures.technical, 'run', return_value={}):
+            with self.assertRaisesRegex(ValueError, 'did not occur'):
+                fixtures.execute_ext_batch(binding, 'e1')
+        binding, _ = self.run_batch({})
+        with patch.object(fixtures.technical, 'run', side_effect=ValueError('Unavailable pedestrian edge')):
+            with self.assertRaises(ValueError) as stopped:   # not a WalkSpeedCapError: never accepted as R4
+                fixtures.execute_ext_batch(binding, 'e2')
+        self.assertNotIn('Expected R4', str(stopped.exception))
+        self.assertEqual(fixtures.technical.read(self.root / 'technical' / 'e2' / 'manifest.json')['status'],
+                         'FAILED')
+
+    def test_failed_validation_fails_the_batch(self):
+        binding, _ = self.run_batch({'depth_limit_error': 'Pedestrian edge reaches the depth limit',
+                                     'depth_closed_error': 'Unavailable pedestrian edge'})
+        with patch.object(fixtures.technical.validation, 'validate_run',
+                          return_value=dict(status='INVALID', core_adoption_permitted=False)):
+            with self.assertRaisesRegex(ValueError, 'validation failed'):
+                fixtures.execute_ext_batch(binding, 'e3')
+
