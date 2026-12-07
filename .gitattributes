@@ -4,3 +4,8 @@
 03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v1.md -text
 03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v1.md -text
 06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/static_validation.json -text
+
+# autocrlf=true の環境（学校PC）でも、登録済みSHAに入る設定・セル・登録記録は改行を変換しない（2026-12-07）
+04_プログラム/config/jdrt_realtime_choice_corrected_v1.json -text
+04_プログラム/config/jdrt_realtime_choice_corrected_v1_cells.json -text
+06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/** -text
