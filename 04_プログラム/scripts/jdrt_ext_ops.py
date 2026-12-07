@@ -379,6 +379,15 @@ def _dispatch(args, parent_binding):
         result = ops.status(binding)
         result['technical_extension_files'] = sorted(binding.implementation.keys() - base.implementation.keys())
         result['accepted_core_cells'] = len(technical.ledger_rows(binding))
+        if args.arm == 'depth':
+            # The parent-format READY alone does not allow start-next for the depth arm.
+            try:
+                require_ext_ready(binding)
+                result['ext_ready'] = True
+            except (OSError, ValueError, KeyError, TypeError):
+                result['ext_ready'] = False
+                if 'technical_ready' in result:
+                    result['technical_ready'] = False
         return result
     if command == 'plan':
         return _offline_plan(binding)

@@ -906,4 +906,5 @@ registered01へ旧物理artifactをコピーし、D0/D1の終点表、5seedの�
 - [x] レビュー保留のうち、中4（R4 の期待は `WalkSpeedCapError` に限る、予期しない成功・検証失敗・他の例外の拒否試験を追加）、軽2（`ext-fixture` の depth 限定を `_dispatch` の冒頭で拒否）、軽5（試験の重複実行をやめる）を修正。
 - [ ] 残り：中2の R4 失敗2件の裏付けファイルの束縛、中3（実行器側での受領書検査）、軽1（status の technical_ready 表示）、学校PCでの `ext-fixture` 実行確認、`counter.prove` の挙動確認。**次の本番作業（登録・認可・実行）は親 v1 の完了後で、学校PC側の確認が前提。**
 - [ ] SH-01〜04・DV-01〜03・EX-03 追補登録は EX の登録・実行後（設計どおり、未着手）。
+- [x] 2026-12-07 追加：軽1を修正（depth arm の `status` に `ext_ready` を出し、子の受領書が無ければ `technical_ready` を False にする。試験あり、ops 35件合格）。残りの保留は中2（R4失敗の裏付け束縛）・中3（実行器側の受領書検査）で、学校PCの実 SUMO 確認が前提。
 

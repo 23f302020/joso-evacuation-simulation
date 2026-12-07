@@ -364,9 +364,17 @@ class ExtensionOpsTest(unittest.TestCase):
             importer.assert_called_once_with(ext._DEPTH_EXECUTOR)
         self.run_fake.assert_not_called()
 
-
-if __name__ == '__main__':
-    unittest.main()
+    def test_status_shows_depth_not_ready_without_the_child_receipt(self):
+        _, binding, _ = self.register('depth')
+        with patch.object(ext.ops, 'status', side_effect=lambda b: {'technical_ready': True}):
+            status = self.cli('depth', 'status')
+            self.assertIs(status['ext_ready'], False)
+            self.assertIs(status['technical_ready'], False)
+            with patch.object(ext, 'require_ext_ready', return_value={}):
+                status = self.cli('depth', 'status')
+            self.assertIs(status['ext_ready'], True)
+            self.assertIs(status['technical_ready'], True)
+            self.assertNotIn('ext_ready', self.cli('base', 'status'))
 
 
 class DepthOpsWiringTest(unittest.TestCase):
@@ -653,3 +661,7 @@ class ExtReadyReceiptTest(DepthOpsWiringTest):
             result = ext._preflight(base, binding, self.parent, 'f', 's', 'missing_batch')
             self.assertEqual((result['status'], result['missing']), ('NOT_READY', 'ext_evidence'))
             parent_ready.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
