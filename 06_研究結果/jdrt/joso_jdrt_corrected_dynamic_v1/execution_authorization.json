@@ -24,10 +24,10 @@
   "input_manifest_sha256": "4a52c725ce602d42b68f9a468c61fc846af6b806d3cf57759b27b3730e58724d",
   "parameter_sha256": "c476da06638fe20d158c4b210d9ebdac42316b6e0b07fcdaf22363b6c10a8415",
   "technical_enabled": true,
-  "core_enabled": false,
+  "core_enabled": true,
   "toolchain_manifest": "C:\\Users\\Ko_rr\\Documents\\Codex\\研究室\\4年次本研究\\04_プログラム\\output\\sumo\\toolchains\\native_lat_si29a\\toolchain.json",
   "toolchain_manifest_sha256": "9441822d02fe1a068ade0d24aade92ba4228e13d53a3c12edb229cdc80607669",
-  "approved_at_jst": "2026-12-01T08:44:13.498493+09:00",
-  "approval_instruction": "じゃあ、c32を修正した版で正規座標版のfixture32件をすべて再検証して。全件合格したらsmoke14条件を実行・検証して、問題がなければREADY判定まで進めて。v7の設定・入力は変更せず、70セルの本実験はまだ実行しないで。",
-  "revision_reason": "c32 revised fixture independently passed in isolation"
+  "approved_at_jst": "2026-12-07T19:32:14.995249+09:00",
+  "approval_instruction": "ユーザー（開発PCのチャット、2026-12-07）：「していいよ」。直前の質問は、学校PCのユーザーが依頼したcore許可（core_enabled=true）の発行を開発PCで行ってよいか。本実験（start-next）の開始許可ではない。",
+  "revision_reason": "core許可の発行。実装SHA17件・入力manifest・パラメータ・formal_registration・ツールチェーンのSHAは変更しない。70セルの本実験の開始は含まない"
 }
