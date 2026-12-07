@@ -9,3 +9,11 @@
 04_プログラム/config/jdrt_realtime_choice_corrected_v1.json -text
 04_プログラム/config/jdrt_realtime_choice_corrected_v1_cells.json -text
 06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v1/** -text
+
+# 登録時の SHA は開発PCの作業ツリーのバイト列（CRLF）。他の環境でも同じバイト列になるよう、変換せず原本のまま保存する（2026-12-07）
+# *.py の text eol=lf より後ろに置いて上書きする
+03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_静的入力登録案_20261129.md -text
+04_プログラム/scripts/config.py -text
+06_研究結果/jdrt/正規座標別系列_登録準備_20261129/allocation_review.json -text
+06_研究結果/jdrt/正規座標別系列_登録準備_20261129/registration_candidate.json -text
+06_研究結果/jdrt/正規座標別系列_登録準備_20261129/review_allocation.py -text
