@@ -8,7 +8,7 @@ from scripts.jdrt_corrected_dynamic_inputs import (
     CONFIG as V1_CONFIG, ROOT, copied_files, merged_positions, read_json, verify_shas, write_json,
 )
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha, write_csv
-from scripts.jdrt_v2_outside import classify, write_classification
+from scripts.jdrt_v2_outside import classify, sensitivity, write_classification, write_rows
 from scripts.jdrt_v2_population import build_level, control_reproduction
 
 SERIES = 'joso_jdrt_corrected_dynamic_v2'
@@ -94,6 +94,36 @@ def census_profiles(census, code):
     return profiles, missing
 
 
+def version_column(spec):
+    """Column of `outside.sensitivity` that implements an exit version."""
+    distance = spec['max_buffer_m']
+    if distance < 0:
+        raise ValueError('Exit-version buffer must not be negative')
+    return 'eligible_baseline' if distance == 0 else f'eligible_max_buffer_{distance:g}m'
+
+
+def write_exit_versions(folder, safety, exits, kml, hydraulic):
+    """One eligibility column per registered exit version, computed (never listed) from the KML.
+
+    The basis version (no buffer) must reproduce the registered classification exactly.
+    """
+    versions = safety['exit_versions']
+    buffers = sorted({spec['max_buffer_m'] for spec in versions.values() if spec['max_buffer_m'] > 0})
+    rows, _ = sensitivity(exits, kml, hydraulic, safety['kinu_side_threshold_m'], buffers)
+    registered = {r['terminal_id'] for r in exits if r['eligible_destination']}
+    if {r['terminal_id'] for r in rows if r['eligible_baseline']} != registered:
+        raise ValueError('Exit-version baseline differs from the registered classification')
+    table = [dict(terminal_id=r['terminal_id'], edge_id=r['edge_id'], side=r['side'],
+                  edge_max_chord_m=r['edge_max_chord_m'],
+                  **{'eligible_' + name: r[version_column(spec)] for name, spec in versions.items()})
+             for r in rows]
+    write_rows(folder / safety['version_file'], table)
+    chosen = {name: sorted(r['terminal_id'] for r in table if r['eligible_' + name]) for name in versions}
+    if any(not ids for ids in chosen.values()):
+        raise ValueError('An exit version has no eligible exit')
+    return chosen
+
+
 def build_inputs(research_root, survey_root, folder, toolchain):
     import sumolib
 
@@ -147,6 +177,7 @@ def build_inputs(research_root, survey_root, folder, toolchain):
                                    cfg['outside_safety']['kinu_side_threshold_m'])
     write_classification(folder / cfg['outside_safety']['classification_file'], exits)
     exit_summary['source_sha256'] = {path.name: sha(path) for path in (*kml, hydraulic)}
+    exit_summary['versions'] = write_exit_versions(folder, cfg['outside_safety'], exits, kml, hydraulic)
     # Changes 4 and 7: population levels; the v1-rate control must reproduce the static parent first.
     control = control_reproduction(research_root, parent, static, parent_cfg, folder)
     levels = {}

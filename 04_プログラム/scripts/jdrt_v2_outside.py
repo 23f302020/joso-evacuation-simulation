@@ -177,7 +177,7 @@ def sensitivity(exits, kml_zips, hdf_path, kinu_side_m, buffers_m):
     from shapely.geometry import MultiLineString, Point
     from shapely.ops import unary_union
 
-    if not buffers_m or any(d <= 0 for d in buffers_m) or len(set(buffers_m)) != len(buffers_m):
+    if any(d <= 0 for d in buffers_m) or len(set(buffers_m)) != len(buffers_m):
         raise ValueError('Buffers must be distinct positive distances')
     centerline, projection = kinu_centerline(hdf_path)
     if CRS.from_wkt(projection).to_epsg() != UTM:

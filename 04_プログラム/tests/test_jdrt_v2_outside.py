@@ -55,6 +55,14 @@ class OutsideTests(unittest.TestCase):
         self.assertAlmostEqual(signed_edge_distance(square, Point(13, 5)), 3)
         self.assertAlmostEqual(signed_edge_distance(square, Point(10, 5)), 0)
 
+    def test_exit_versions_map_to_computed_columns(self):
+        from scripts.jdrt_v2_inputs import version_column
+
+        self.assertEqual(version_column({'max_buffer_m': 0}), 'eligible_baseline')
+        self.assertEqual(version_column({'max_buffer_m': 50}), 'eligible_max_buffer_50m')
+        with self.assertRaises(ValueError):
+            version_column({'max_buffer_m': -1})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -9,19 +9,21 @@ from scripts.jdrt_realtime_choice_inputs import sha, write_csv
 from scripts.jdrt_v2_inputs import WORKSPACE
 from scripts.jdrt_v2_runtime import checked_directory
 
-# Initial occupancy of the fixture shelter for each branch.
-BRANCH_OCCUPANCY = {'full': 2, 'open': 0}
+# Initial occupancy of the fixture shelter for each branch. The recheck branches skip the approach
+# decision (fixture-only switch) so every crew is decided by the arrival re-check.
+BRANCH_OCCUPANCY = {'full': 2, 'open': 0, 'recheck_full': 2, 'recheck_open': 0}
 
 
 def shelter_capacity(capacity_branch, pool):
     """Full: 2 seats, all taken at the start. Open: room for the private car's one person and one
     full DRT crew (pool people), so a pooled crew decided as one party can also be admitted."""
-    return 2 if capacity_branch == 'full' else 1 + pool
+    return 2 if capacity_branch.endswith('full') else 1 + pool
 
 
 def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full'):
     """capacity_branch: 'full' starts the shelter full (overflow branch); 'open' starts it empty
-    with room for the private car and one full DRT crew (reserve-on-approach and admit branch)."""
+    with room for the private car and one full DRT crew (reserve-on-approach and admit branch).
+    'recheck_full'/'recheck_open' are the same shelters without approach decisions."""
     import sumolib
 
     if capacity_branch not in BRANCH_OCCUPANCY:
@@ -95,7 +97,8 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
         background_vehicle_types={'small': dict(length=4, minGap=2)},
         outflow=dict(car_fraction=car_fraction, directions={'W': 1}, accepted_boundary_classification={'boundary': 'E'}),
         pool_dwell=dict(boarding_per_person_sec=4, alighting_per_person_sec=4),
-        settings={setting: chosen})
+        settings={setting: chosen},
+        **({'fixture_skip_approach_decision': True} if capacity_branch.startswith('recheck') else {}))
     mode = 'u50' if chosen['fleet'] else None
     cell = dict(cell_id='fixture_' + setting, setting=setting, destination_policy='facility_first',
                 demand_level=mode, scenario='R1' if mode else 'R0', seed=seed)
@@ -108,6 +111,10 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
     write_csv(folder / f'pop_{home}_common_realization_seed{seed}.csv', people)
     write_csv(folder / v2['outside_safety']['classification_file'],
               [dict(terminal_id='boundary', edge_id='exit', eligible_destination=True)])
+    # The single fixture exit is eligible in every registered exit version.
+    write_csv(folder / v2['outside_safety']['version_file'],
+              [dict(terminal_id='boundary', edge_id='exit',
+                    **{'eligible_' + name: True for name in v2['outside_safety']['exit_versions']})])
     write_csv(folder / 'origins.csv', [dict(origin_id=f'origin_{i}', edge_id='origin') for i in range(5)])
     write_csv(folder / 'destinations_facility_first.csv',
               [dict(origin_id=f'origin_{i}', terminal_id='facility') for i in range(5)])

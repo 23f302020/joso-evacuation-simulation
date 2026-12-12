@@ -64,7 +64,7 @@ def main():
     run_id_argument(fixture, 'input_id')
     run_id_argument(fixture)
     fixture.add_argument('--setting', required=True)
-    fixture.add_argument('--capacity-branch', choices=('full', 'open'), default='full')
+    fixture.add_argument('--capacity-branch', choices=('full', 'open', 'recheck_full', 'recheck_open'), default='full')
     validate = commands.add_parser('validate')
     run_id_argument(validate, 'input_id')
     run_id_argument(validate)

@@ -2,7 +2,7 @@ import unittest
 
 from scripts.jdrt_v2_validate import (
     audit_arrival_decisions, audit_background, audit_exit_targets, audit_facilities, audit_fleet,
-    audit_missed_decisions, audit_passengers, audit_reservation_pairing, audit_type4,
+    audit_missed_decisions, audit_passengers, audit_recheck_path, audit_reservation_pairing, audit_type4,
     facility_peak_occupancy, indexed,
 )
 
@@ -97,9 +97,26 @@ class ArrivalBranchCounterexamples(unittest.TestCase):
             [reserve, admit], {'p': dict(status='capacity_rejected', terminal_id='site')})[0])
         # A refused reservation opens no claim.
         self.assertFalse(audit_reservation_pairing([dict(reserve, reserved=False), admit], people)[0])
-        released = dict(event='facility_claim_released', time_sec=7, vehicle_id='car')
+        released = dict(event='facility_claim_released', time_sec=7, vehicle_id='car', terminal_id='site')
         self.assertEqual(audit_reservation_pairing([reserve, released], {})[1]['released'], 1)
+        # A release must name the facility its reservation held.
+        self.assertFalse(audit_reservation_pairing([reserve, dict(released, terminal_id='other')], {})[0])
+        self.assertFalse(audit_reservation_pairing([reserve, {k: v for k, v in released.items()
+                                                              if k != 'terminal_id'}], {})[0])
+        self.assertFalse(audit_reservation_pairing([released], {})[0])
         self.assertEqual(audit_reservation_pairing([reserve], {})[1]['open_at_horizon'], 1)
+
+    def test_arrival_recheck_path_is_exercised_only_without_approach_decisions(self):
+        check = dict(event='facility_arrival_check', time_sec=9, vehicle_id='car', prior_decision=None)
+        reserve = dict(event='facility_reservation', time_sec=9, vehicle_id='car', reserved=True)
+        self.assertTrue(audit_recheck_path(1, [check, reserve]))
+        self.assertFalse(audit_recheck_path(0, [check, reserve]))
+        self.assertFalse(audit_recheck_path(0, []))
+        self.assertFalse(audit_recheck_path(1, [check]))
+        self.assertFalse(audit_recheck_path(1, [check, reserve, dict(reserve, time_sec=3)]))
+        decision = dict(event='facility_arrival_decision', time_sec=3, vehicle_id='car')
+        self.assertFalse(audit_recheck_path(1, [decision, check, reserve]))
+        self.assertFalse(audit_recheck_path(1, [dict(check, prior_decision='reserved'), reserve]))
 
     def test_peak_occupancy_counts_each_person_once(self):
         admit = dict(event='facility_claim_admitted', vehicle_id='car', terminal_id='site', person_ids=['a', 'b'])

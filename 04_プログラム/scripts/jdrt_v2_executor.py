@@ -121,14 +121,26 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         realized = read_csv(directory / f'{population_prefix}common_realization_seed{seed}.csv')
         eligible_exits = None
         if modern:
+            # The setting's exit version (basis or a buffered sensitivity) names the eligible column.
+            version = setting['exit_version']
+            if version not in v2['outside_safety']['exit_versions']:
+                raise ValueError('Unknown exit version ' + version)
             eligible_exits = {r['terminal_id'] for r in read_csv(
-                directory / v2['outside_safety']['classification_file']) if r['eligible_destination'] == 'True'}
+                directory / v2['outside_safety']['version_file']) if r['eligible_' + version] == 'True'}
+            if not eligible_exits:
+                raise ValueError('Exit version has no eligible exit')
             initial_occupancy = v2['initial_occupancy']['levels'][setting['occupancy']]
             home = v2['warning_home']['levels'][setting['warning_home']]
             manifest.update(population_file=f'{population_prefix}common_realization_seed{seed}.csv',
                             warning_home=dict(level=setting['warning_home'], **home),
                             initial_occupancy=dict(level=setting['occupancy'], **initial_occupancy),
-                            eligible_exits=sorted(eligible_exits))
+                            exit_version=version, eligible_exits=sorted(eligible_exits))
+        # Fixture-only switch: skip the approach decision so the arrival re-check runs end to end.
+        skip_approach = v2.get('fixture_skip_approach_decision', False)
+        if skip_approach is not False and (purpose != 'fixture' or skip_approach is not True):
+            raise ValueError('Skipping the approach decision is restricted to technical fixtures')
+        if purpose == 'fixture':
+            manifest['fixture_skip_approach_decision'] = skip_approach
         readiness = {}
         for p in realized:
             p['ready_sec'] = int(p['ready_sec'])
@@ -620,8 +632,9 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 v = vehicles[actor]
                 pid = v['active_person']
                 if book and actor in book.claims:
+                    claimed_facility = book.claims[actor][0]
                     book.release(actor)
-                    event(now, 'facility_claim_released', vehicle_id=actor)
+                    event(now, 'facility_claim_released', vehicle_id=actor, terminal_id=claimed_facility)
                 if pid and pid not in v['members']:
                     if people[pid]['status'] == 'assigned_origin':
                         cancel_request(pid, now, 'vehicle_failed', actor, park=False)
@@ -822,7 +835,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                         continue
                     if v['kind'] == 'car' and v.get('overflow_stop'):
                         overflow_stop_arrival(vid, now)
-                    elif (v.get('arrival_decision') is None and v['members']
+                    elif (not skip_approach and v.get('arrival_decision') is None and v['members']
                           and terminals.get(v['terminal_id'], {}).get('kind') == 'facility'
                           and (v['kind'] == 'car' or (v['kind'] == 'drt' and v['status'] == 'delivery'
                                                       and setting['overflow_drt']))):
