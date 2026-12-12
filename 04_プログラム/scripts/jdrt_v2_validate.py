@@ -167,6 +167,64 @@ def audit_arrival_decisions(events, vehicle_ids):
                if event['event'] == 'facility_reservation' and event['vehicle_id'] in vehicle_ids)
 
 
+def audit_missed_decisions(recorded, events):
+    """Gate (K4/W): no crew reaches a facility without its approach decision.
+
+    `recorded` is the executor's counter; it must agree with the arrival-check events and be zero.
+    """
+    missed = sum(1 for event in events
+                 if event['event'] == 'facility_arrival_check' and event.get('prior_decision') is None)
+    return recorded == missed == 0
+
+
+def audit_reservation_pairing(events, people):
+    """Each granted reservation ends once: admitted with the same crew at the same facility, or released.
+
+    Returns (ok, counts). Admitted crews must end as `admitted` at that facility.
+    """
+    open_claims, counts = {}, Counter(reserved=0, admitted=0, released=0)
+    for event in events:
+        kind = event['event']
+        if kind == 'facility_reservation' and event['reserved']:
+            if event['vehicle_id'] in open_claims:
+                return False, dict(counts)
+            open_claims[event['vehicle_id']] = (event['terminal_id'], frozenset(event['person_ids']),
+                                                event['time_sec'])
+            counts['reserved'] += 1
+        elif kind == 'facility_claim_admitted':
+            claim = open_claims.pop(event['vehicle_id'], None)
+            members = frozenset(event['person_ids'])
+            if (claim is None or claim[:2] != (event['terminal_id'], members) or event['time_sec'] < claim[2]
+                    or any(people.get(pid, {}).get('status') != 'admitted'
+                           or people[pid]['terminal_id'] != event['terminal_id'] for pid in members)):
+                return False, dict(counts)
+            counts['admitted'] += 1
+        elif kind == 'facility_claim_released':
+            if open_claims.pop(event['vehicle_id'], None) is None:
+                return False, dict(counts)
+            counts['released'] += 1
+    counts['open_at_horizon'] = len(open_claims)
+    return True, dict(counts)
+
+
+def facility_peak_occupancy(events, initial):
+    """Highest occupancy reached at each facility, replayed from admission events."""
+    occupied, peak, via_claim = Counter(initial), Counter(initial), set()
+    for event in events:
+        if event['event'] == 'facility_claim_admitted':
+            target = event['terminal_id']
+            occupied[target] += len(event['person_ids'])
+            via_claim.update(event['person_ids'])
+        elif (event['event'] == 'person_terminal' and event['status'] == 'admitted'
+              and event['person_id'] not in via_claim):
+            target = event['terminal_id']
+            occupied[target] += 1
+        else:
+            continue
+        peak[target] = max(peak[target], occupied[target])
+    return dict(peak)
+
+
 EXIT_REASONS = {'directional_exit', 'directional_fallback_nearest',
                 'private_capacity_overflow', 'drt_capacity_overflow'}
 
@@ -339,6 +397,14 @@ def validate_run(binding, run_id, purpose, reference=None):
             events, eligible, v2['outflow']['accepted_boundary_classification'] or {}) and set(
             manifest['eligible_exits']) == eligible
         checks['fleet_composition'] = audit_fleet(vehicles, setting, v2['fleet_composition'])
+        # Gate for fixtures, real-network smokes and core runs alike: a missed approach decision fails.
+        checks['arrival_without_decision_zero'] = audit_missed_decisions(
+            census_state['counts']['arrival_without_decision'], events)
+        checks['reservation_arrival_pairing'], pairs = audit_reservation_pairing(events, people)
+        report['reservation_pairs'] = pairs
+        peak = facility_peak_occupancy(events, initial)
+        checks['occupancy_within_capacity'] = all(peak.get(key, 0) <= cap for key, cap in caps.items())
+        report['peak_occupancy'] = peak
     checks['native_tripinfo'] = (trips.keys() <= vehicles.keys() and all(
         math.isclose(float(trip['routeLength']), float(vehicles[vid]['distance_m']), rel_tol=0, abs_tol=1e-6)
         and 'teleport' not in trip.get('vaporized', '').lower()
@@ -374,13 +440,37 @@ def validate_run(binding, run_id, purpose, reference=None):
         decided = [e for e in events if e['event'] == 'facility_arrival_decision' and e['decision'] == 'full_to_exit']
         kinds = {vid: row['kind'] for vid, row in vehicles.items()}
         checks['fixture_depot_fleet'] = simultaneous == setting['fleet']
-        checks['fixture_private_overflow'] = any(e['event'] == 'terminal_reassigned'
-            and e.get('reason') == 'private_capacity_overflow' for e in events)
-        # The full shelter is found on the approach edge, never at the origin.
-        checks['fixture_private_on_approach'] = any(kinds[e['vehicle_id']] == 'car' and e['route_index'] >= 1
-                                                    for e in decided)
-        checks['fixture_private_exit_arrival'] = any(e['event'] == 'private_overflow_arrival' for e in events) and all(
-            people[pid]['status'] == 'boundary_exit' for pid, row in realized.items() if row['base_mode'] == 'car')
+        branch = source.get('capacity_branch', 'full')
+        report['fixture_capacity_branch'] = branch
+        if branch == 'full':
+            checks['fixture_private_overflow'] = any(e['event'] == 'terminal_reassigned'
+                and e.get('reason') == 'private_capacity_overflow' for e in events)
+            # The full shelter is found on the approach edge, never at the origin.
+            checks['fixture_private_on_approach'] = any(kinds[e['vehicle_id']] == 'car' and e['route_index'] >= 1
+                                                        for e in decided)
+            checks['fixture_private_exit_arrival'] = any(
+                e['event'] == 'private_overflow_arrival' for e in events) and all(
+                people[pid]['status'] == 'boundary_exit' for pid, row in realized.items() if row['base_mode'] == 'car')
+        elif branch == 'open':
+            # The shelter has room: reserved on the approach, then admitted on arrival, one to one.
+            granted = [e for e in events if e['event'] == 'facility_arrival_decision'
+                       and e['decision'] == 'reserved' and e['route_index'] >= 1]
+            admitted = {e['vehicle_id']: e for e in events if e['event'] == 'facility_claim_admitted'}
+
+            def accepted(kind):
+                return any(kinds[e['vehicle_id']] == kind and e['vehicle_id'] in admitted
+                           and all(people[pid]['status'] == 'admitted'
+                                   for pid in admitted[e['vehicle_id']]['person_ids']) for e in granted)
+            checks['fixture_open_private_reserved_admitted'] = accepted('car')
+            checks['fixture_open_pairs_closed'] = (pairs['reserved'] == pairs['admitted'] >= 1
+                                                   and pairs['released'] == pairs['open_at_horizon'] == 0)
+            checks['fixture_open_no_private_overflow'] = not any(
+                e['event'] == 'terminal_reassigned' and e.get('reason') == 'private_capacity_overflow'
+                for e in events)
+            if setting['overflow_drt']:
+                checks['fixture_open_drt_reserved_admitted'] = accepted('drt')
+        else:
+            raise ValueError('Unknown fixture capacity branch')
         # K3: the fixture's drawn direction has no exit, so the car must fall back to the nearest one.
         checks['fixture_directional_fallback'] = any(
             e['event'] == 'outflow_destination' and e['rule'] == 'directional_fallback_nearest'
@@ -394,7 +484,7 @@ def validate_run(binding, run_id, purpose, reference=None):
             # on the one-way synthetic edge, so the Type3 request behind it cannot be reached.
             checks['fixture_three_onboard'] = max(maximum.values(), default=0) == max(
                 int(row['passenger_capacity']) for row in vehicles.values() if row['kind'] == 'drt')
-        if setting['overflow_drt']:
+        if setting['overflow_drt'] and branch == 'full':
             checks['fixture_drt_overflow'] = any(e['event'] == 'terminal_reassigned'
                 and e.get('reason') == 'drt_capacity_overflow' for e in events) and any(
                 kinds[e['vehicle_id']] == 'drt' for e in decided)
@@ -403,7 +493,7 @@ def validate_run(binding, run_id, purpose, reference=None):
         checks['v1_replay'] = comparison['same_toolchain'] and all(comparison['table_byte_equality'].values())
         report['v1_comparison'] = comparison
     if not setting['legacy']:
-        # Reported, not gated: crews that reached a facility without an approach decision.
+        # Also gated above (`arrival_without_decision_zero`).
         report['arrival_without_decision'] = census_state['counts']['arrival_without_decision']
         report['type4_outcomes'] = census_state['type4_outcomes']
     report.update(status='PASS' if all(checks.values()) else 'INVALID', checks=checks,

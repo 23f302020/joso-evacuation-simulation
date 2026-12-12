@@ -9,9 +9,23 @@ from scripts.jdrt_realtime_choice_inputs import sha, write_csv
 from scripts.jdrt_v2_inputs import WORKSPACE
 from scripts.jdrt_v2_runtime import checked_directory
 
+# Initial occupancy of the fixture shelter for each branch.
+BRANCH_OCCUPANCY = {'full': 2, 'open': 0}
 
-def prepare_fixture(binding, run_id, setting, toolchain):
+
+def shelter_capacity(capacity_branch, pool):
+    """Full: 2 seats, all taken at the start. Open: room for the private car's one person and one
+    full DRT crew (pool people), so a pooled crew decided as one party can also be admitted."""
+    return 2 if capacity_branch == 'full' else 1 + pool
+
+
+def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full'):
+    """capacity_branch: 'full' starts the shelter full (overflow branch); 'open' starts it empty
+    with room for the private car and one full DRT crew (reserve-on-approach and admit branch)."""
     import sumolib
+
+    if capacity_branch not in BRANCH_OCCUPANCY:
+        raise ValueError('Unknown fixture capacity branch')
 
     base = checked_directory(WORKSPACE, 'technical', run_id)
     base.mkdir(parents=True)
@@ -70,7 +84,7 @@ def prepare_fixture(binding, run_id, setting, toolchain):
     fixture_cfg = dict(v2, departure={
         'zones': {f'origin_{i}': 'fixture' for i in range(5)},
         'curves': {'fixture': {'points': [[0, 1], [480, 1]], 'eventual_fraction': 1}}},
-        initial_occupancy=dict(levels={chosen['occupancy']: {'facility': 2}}),
+        initial_occupancy=dict(levels={chosen['occupancy']: {'facility': BRANCH_OCCUPANCY[capacity_branch]}}),
         warning_home=dict(v2['warning_home'], levels={home: dict(v2['warning_home']['levels'][home],
                                                                  background_factor=0.5)}),
         fleet_composition=composition,
@@ -98,7 +112,8 @@ def prepare_fixture(binding, run_id, setting, toolchain):
     write_csv(folder / 'destinations_facility_first.csv',
               [dict(origin_id=f'origin_{i}', terminal_id='facility') for i in range(5)])
     write_csv(folder / 'terminals.csv', [
-        dict(terminal_id='facility', kind='facility', capacity=2, edge_id='shelter'),
+        dict(terminal_id='facility', kind='facility', capacity=shelter_capacity(capacity_branch, chosen['pool']),
+             edge_id='shelter'),
         dict(terminal_id='boundary', kind='boundary_exit', capacity='', edge_id='exit')])
     write_csv(folder / 'place_positions.csv', [
         *[dict(kind='origin', place_id=f'origin_{i}', car_pos_m=30 + 45 * i,
@@ -111,7 +126,7 @@ def prepare_fixture(binding, run_id, setting, toolchain):
                               operation=dict(parameters['operation'], boarding_sec=4, alighting_sec=4))
     parameter_path = folder / 'fixture_parameters.json'
     write_json(parameter_path, fixture_parameters)
-    write_json(folder / 'manifest.json', dict(fixture_case='synthetic_' + setting, depot_edge='depot',
+    write_json(folder / 'manifest.json', dict(fixture_case='synthetic_' + setting, depot_edge='depot', capacity_branch=capacity_branch,
                research_adoption_permitted=False,
                artifacts={p.name: sha(p) for p in sorted(folder.iterdir())}))
     return replace(binding, parameters=fixture_parameters, parameter_path=parameter_path), folder, cell

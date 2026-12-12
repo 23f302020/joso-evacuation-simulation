@@ -14,6 +14,39 @@ def run_id_argument(parser, name='run_id'):
     parser.add_argument('--' + name.replace('_', '-'), required=True)
 
 
+def exit_sensitivity(input_id, report_id, research_root, survey_root, buffers_m):
+    """Alternative exit-eligibility rules over the bound input; the input classification is unchanged."""
+    from scripts.jdrt_realtime_choice_inputs import read_csv
+    from scripts.jdrt_v2_inputs import HYDRAULIC
+    from scripts.jdrt_v2_outside import sensitivity, write_rows
+
+    binding = load_binding(input_id)
+    safety = binding.parameters['v2']['outside_safety']
+    kml = [survey_root / 'outside' / 'kml' / name for name in safety['kml_sources']]
+    hydraulic = research_root / HYDRAULIC
+    sources = {path.name: sha(path) for path in (*kml, hydraulic)}
+    if sources != binding.input_manifest['exit_classification']['source_sha256']:
+        raise ValueError('Flood sources differ from those bound to the input classification')
+    rows, summary = sensitivity(read_csv(binding.inputs / 'boundary_positions.csv'), kml, hydraulic,
+                                safety['kinu_side_threshold_m'], buffers_m)
+    registered = {r['terminal_id'] for r in read_csv(binding.inputs / safety['classification_file'])
+                  if r['eligible_destination'] == 'True'}
+    baseline = {r['terminal_id'] for r in rows if r['eligible_baseline']}
+    folder = checked_directory(WORKSPACE, 'exit_sensitivity', report_id)
+    folder.mkdir(parents=True)
+    write_rows(folder / 'exit_sensitivity.csv', rows)
+    report = dict(status='PREPARED' if baseline == registered else 'INVALID', report_id=report_id,
+                  input_id=input_id, research_adoption_permitted=False, classification_changed=False,
+                  baseline_matches_input=baseline == registered,
+                  input_manifest_sha256=sha(binding.inputs / 'manifest.json'), source_sha256=sources,
+                  **summary)
+    report['artifacts'] = {'exit_sensitivity.csv': sha(folder / 'exit_sensitivity.csv')}
+    with (folder / 'summary.json').open('x', encoding='utf-8') as stream:
+        json.dump(report, stream, ensure_ascii=False, indent=2)
+        stream.write('\n')
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -31,6 +64,7 @@ def main():
     run_id_argument(fixture, 'input_id')
     run_id_argument(fixture)
     fixture.add_argument('--setting', required=True)
+    fixture.add_argument('--capacity-branch', choices=('full', 'open'), default='full')
     validate = commands.add_parser('validate')
     run_id_argument(validate, 'input_id')
     run_id_argument(validate)
@@ -41,6 +75,12 @@ def main():
     run_id_argument(figure, 'input_id')
     run_id_argument(figure)
     run_id_argument(figure, 'report_id')
+    exits = commands.add_parser('exit-sensitivity')
+    run_id_argument(exits, 'input_id')
+    run_id_argument(exits, 'report_id')
+    exits.add_argument('--research-root', type=Path, required=True)
+    exits.add_argument('--survey-root', type=Path, required=True)
+    exits.add_argument('--buffers-m', type=float, nargs='+', required=True)
     preflight = commands.add_parser('preflight')
     run_id_argument(preflight, 'input_id')
     run_id_argument(preflight, 'report_id')
@@ -55,6 +95,9 @@ def main():
             report = dict(status=report['status'], input_id=args.input_id,
                           manifest_sha256=sha(folder / 'manifest.json'),
                           pending_evidence=report['pending_evidence'])
+        elif args.command == 'exit-sensitivity':
+            report = exit_sensitivity(args.input_id, args.report_id, args.research_root.resolve(),
+                                      args.survey_root.resolve(), args.buffers_m)
         elif args.command == 'preflight':
             cfg = read_json(CONFIG)
             pending = pending_evidence(cfg)
@@ -89,7 +132,8 @@ def main():
                     from scripts.jdrt_v2_fixture import prepare_fixture
                     tool = resolve_choice_toolchain(require_manifest=True)
                     load_choice_traci(tool)
-                    binding, folder, cell = prepare_fixture(binding, args.run_id, args.setting, tool)
+                    binding, folder, cell = prepare_fixture(binding, args.run_id, args.setting, tool,
+                                                                 args.capacity_branch)
                     report = run(cell['cell_id'], args.run_id, binding=binding, purpose='fixture',
                                  fixture_directory=folder)
                 else:

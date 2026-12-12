@@ -2,7 +2,8 @@ import unittest
 
 from scripts.jdrt_v2_validate import (
     audit_arrival_decisions, audit_background, audit_exit_targets, audit_facilities, audit_fleet,
-    audit_passengers, audit_type4, indexed,
+    audit_missed_decisions, audit_passengers, audit_reservation_pairing, audit_type4,
+    facility_peak_occupancy, indexed,
 )
 
 
@@ -64,6 +65,48 @@ class V2AuditCounterexamples(unittest.TestCase):
         self.assertFalse(audit_fleet(dict(vehicles, d2=dict(vehicles['d0'])), setting, composition))
         self.assertFalse(audit_fleet(vehicles, dict(setting, pool=1), composition))
         self.assertFalse(audit_fleet({}, setting, composition))
+
+
+class ArrivalBranchCounterexamples(unittest.TestCase):
+    def test_one_missed_arrival_decision_fails(self):
+        missed = dict(event='facility_arrival_check', time_sec=5, vehicle_id='car', prior_decision=None)
+        decided = dict(missed, prior_decision='reserved')
+        self.assertTrue(audit_missed_decisions(0, []))
+        self.assertTrue(audit_missed_decisions(0, [decided]))
+        self.assertFalse(audit_missed_decisions(1, [missed]))
+        # The counter and the events must agree, so neither can hide the other.
+        self.assertFalse(audit_missed_decisions(0, [missed]))
+        self.assertFalse(audit_missed_decisions(1, [decided]))
+
+    def test_reservation_and_arrival_pair_one_to_one(self):
+        people = {'p': dict(status='admitted', terminal_id='site')}
+        reserve = dict(event='facility_reservation', time_sec=5, vehicle_id='car', terminal_id='site',
+                       person_ids=['p'], reserved=True)
+        admit = dict(event='facility_claim_admitted', time_sec=9, vehicle_id='car', terminal_id='site',
+                     person_ids=['p'])
+        ok, counts = audit_reservation_pairing([reserve, admit], people)
+        self.assertTrue(ok)
+        self.assertEqual(counts, dict(reserved=1, admitted=1, released=0, open_at_horizon=0))
+        self.assertFalse(audit_reservation_pairing([admit], people)[0])
+        self.assertFalse(audit_reservation_pairing([reserve, reserve, admit], people)[0])
+        self.assertFalse(audit_reservation_pairing([reserve, admit, admit], people)[0])
+        self.assertFalse(audit_reservation_pairing([reserve, dict(admit, person_ids=['q'])], people)[0])
+        self.assertFalse(audit_reservation_pairing([reserve, dict(admit, terminal_id='other')], people)[0])
+        self.assertFalse(audit_reservation_pairing([dict(reserve, time_sec=10), admit], people)[0])
+        self.assertFalse(audit_reservation_pairing(
+            [reserve, admit], {'p': dict(status='capacity_rejected', terminal_id='site')})[0])
+        # A refused reservation opens no claim.
+        self.assertFalse(audit_reservation_pairing([dict(reserve, reserved=False), admit], people)[0])
+        released = dict(event='facility_claim_released', time_sec=7, vehicle_id='car')
+        self.assertEqual(audit_reservation_pairing([reserve, released], {})[1]['released'], 1)
+        self.assertEqual(audit_reservation_pairing([reserve], {})[1]['open_at_horizon'], 1)
+
+    def test_peak_occupancy_counts_each_person_once(self):
+        admit = dict(event='facility_claim_admitted', vehicle_id='car', terminal_id='site', person_ids=['a', 'b'])
+        own = [dict(event='person_terminal', person_id=p, status='admitted', terminal_id='site') for p in 'ab']
+        walker = dict(event='person_terminal', person_id='w', status='admitted', terminal_id='site')
+        self.assertEqual(facility_peak_occupancy([admit, *own], {'site': 1}), {'site': 3})
+        self.assertEqual(facility_peak_occupancy([admit, *own, walker], {'site': 1}), {'site': 4})
 
 
 class ValidationCounterexamples(unittest.TestCase):
