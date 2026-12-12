@@ -18,11 +18,12 @@ from scripts.jdrt_realtime_choice_inputs import read_csv, sha
 from scripts.jdrt_choice_policy import candidate_checks, hash_number, request_transition, unboarded_expired
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
 from scripts.jdrt_v2_policy import (
-    FacilityCapacity, Pickup, add_pickup, departure, merge_closures, priority_order, timed_departures,
+    FacilityCapacity, Pickup, add_pickup, departure, execution_window, fleet_classes, merge_closures,
+    outflow_exit, passenger_seats_bound, primary_outcome, priority_order, scale_background, timed_departures,
 )
 from scripts.jdrt_v2_runtime import checked_directory
 from scripts.jdrt_realtime_choice import (
-    FINAL, allocate_arrivals, apply_remaining_route, atomic_json, cancel_vehicle_to_wait,
+    FINAL, allocate_arrivals, apply_remaining_route, atomic_json, cancel_vehicle_to_wait, clear_vehicle_stops,
     closure_timing, dispatch_forecast, lane_constrained_car_route, load_graphs,
     native_parking_stop, observed_emergency_deceleration, passenger_transition_links,
     passenger_transition_source, pedestrian_closure_action, pedestrian_endpoint_topology,
@@ -56,6 +57,9 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
     v2 = parameters['v2']
     setting = v2['settings'][cell['setting']]
     modern = not setting['legacy']
+    # The executor itself refuses full horizons outside fixtures and the B0/B1 archival replay.
+    end = execution_window(purpose, setting['legacy'], full_cohort, smoke_end,
+                           parameters['simulation']['duration_sec'])
     if modern and purpose == 'smoke' and input_manifest['pending_evidence']:
         raise ValueError('Registered-style smoke requires supported v2 inputs')
     parameters = dict(parameters, operation=dict(
@@ -80,7 +84,6 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         raise ValueError('Unsupported native diagnostic observation contract')
     run_dir.mkdir(parents=True, exist_ok=False)
     scenario, seed = cell['scenario'], cell['seed']
-    end = parameters['simulation']['duration_sec'] if purpose == 'fixture' or full_cohort else smoke_end
     manifest = {'protocol': parameters['protocol'], 'registration_id': parameters['registration_id'],
                 'native_diagnostic_observation_contract': parameters['native_diagnostic_observation_contract'],
                 'run_id': run_id, **cell, 'purpose': purpose,
@@ -113,7 +116,19 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         terminals = {r['terminal_id']: r for r in read_csv(directory / 'terminals.csv')}
         positions = {(r['kind'], r['place_id']): r for r in read_csv(directory / 'place_positions.csv')}
         hazards = read_csv(directory / 'hazard.csv')
-        realized = read_csv(directory / f'common_realization_seed{seed}.csv')
+        # Legacy B0/B1 keep the v1 population; modern settings read their warning-home population.
+        population_prefix = f"pop_{setting['warning_home']}_" if modern else ''
+        realized = read_csv(directory / f'{population_prefix}common_realization_seed{seed}.csv')
+        eligible_exits = None
+        if modern:
+            eligible_exits = {r['terminal_id'] for r in read_csv(
+                directory / v2['outside_safety']['classification_file']) if r['eligible_destination'] == 'True'}
+            initial_occupancy = v2['initial_occupancy']['levels'][setting['occupancy']]
+            home = v2['warning_home']['levels'][setting['warning_home']]
+            manifest.update(population_file=f'{population_prefix}common_realization_seed{seed}.csv',
+                            warning_home=dict(level=setting['warning_home'], **home),
+                            initial_occupancy=dict(level=setting['occupancy'], **initial_occupancy),
+                            eligible_exits=sorted(eligible_exits))
         readiness = {}
         for p in realized:
             p['ready_sec'] = int(p['ready_sec'])
@@ -175,7 +190,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             mode = 'drt' if p['selected_jdrt'] else p['base_mode']
             state = 'not_ready'
             if modern and p['departure_class'] == 'evacuated_before_start':
-                state = 'pre_start_excluded'
+                # Kept in the fixed Type4 denominator as its own class, never as left behind.
+                state = 'evacuated_before_start'
             elif modern and p['departure_class'] != 'ready':
                 state = 'undeparted'
             people[p['person_id']] = {**p, 'initial_mode': mode, 'mode': mode, 'status': state,
@@ -211,12 +227,27 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             'terminal_id': people[members[0]]['terminal_id'], 'ready_sec': people[members[0]]['ready_sec'],
             'status': 'not_ready', 'route': [], 'distance_m': 0., 'empty_distance_m': 0.,
             'route_version': 0, 'active_person': '', 'reentry_expected': False} for vid, members in crews.items()}
-        for i in range(parameters['operation']['fleet_count'] if scenario != 'R0' else 0):
+        fleet_size = parameters['operation']['fleet_count'] if scenario != 'R0' else 0
+        drt_types = {}
+        if modern:
+            # Mixed wagon/sedan fleet; seats stay conservative while the driver question is open.
+            composition = v2['fleet_composition']
+            classes = fleet_classes(composition['mix'], fleet_size)
+            seats = passenger_seats_bound(composition['classes'], composition['capacity_includes_driver'])
+            drt_types = {name: min(setting['pool'], seats[name]) for name in sorted(set(classes))}
+        for i in range(fleet_size):
             vehicles[f'choice_drt_{i}'] = {'kind': 'drt', 'members': [], 'origin_id': '', 'terminal_id': '',
                 'ready_sec': 0, 'status': 'pending_idle', 'route': [input_manifest['depot_edge']],
                 'distance_m': 0., 'empty_distance_m': 0., 'route_version': 0, 'active_person': '', 'reentry_expected': False}
+            if modern:
+                vehicles[f'choice_drt_{i}'].update(vehicle_class=classes[i], capacity=drt_types[classes[i]])
+        background_counts = {}
         if modern:
-            for index, row in enumerate(v2['background_routes']):
+            background_rows = scale_background(v2['background_routes'], home['background_factor'])
+            background_counts = dict(factor=home['background_factor'],
+                                     registered=sum(r['registered_count'] for r in background_rows),
+                                     scaled=sum(r['count'] for r in background_rows), created=0)
+            for index, row in enumerate(background_rows):
                 inbound, outbound = row['entry_edge'], row['exit_edge']
                 if inbound not in graphs['passenger'] or outbound not in graphs['passenger'] or inbound == outbound:
                     raise ValueError('Invalid background entry/exit pair')
@@ -232,6 +263,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                         entry_edge=inbound, exit_edge=outbound, ready_sec=hour_start + clock,
                         class_id=row['class_id'], status='not_ready', route=[], distance_m=0., empty_distance_m=0.,
                         route_version=0, active_person='', reentry_expected=False)
+                    background_counts['created'] += 1
+            manifest['background_counts'] = background_counts
         toolchain = resolve_choice_toolchain(require_manifest=True)
         if toolchain['manifest_sha256'] != binding.input_manifest['toolchain_manifest_sha256']:
             raise ValueError('Technical runtime differs from the bound toolchain')
@@ -243,9 +276,16 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         route_xml = ET.Element('routes')
         ET.SubElement(route_xml, 'vType', id='car', vClass='passenger',
                       length=str(parameters['operation']['vehicle_length_m']), minGap=str(parameters['operation']['min_gap_m']))
-        ET.SubElement(route_xml, 'vType', id='drt', vClass='passenger',
-                      length=str(parameters['operation']['vehicle_length_m']), minGap=str(parameters['operation']['min_gap_m']),
-                      personCapacity=str(parameters['operation']['passenger_capacity']))
+        if modern:
+            # Vehicle length stays at the v1 value for both classes (no class-specific evidence registered).
+            for name, capacity in drt_types.items():
+                ET.SubElement(route_xml, 'vType', id='drt_' + name, vClass='passenger',
+                              length=str(parameters['operation']['vehicle_length_m']),
+                              minGap=str(parameters['operation']['min_gap_m']), personCapacity=str(capacity))
+        else:
+            ET.SubElement(route_xml, 'vType', id='drt', vClass='passenger',
+                          length=str(parameters['operation']['vehicle_length_m']), minGap=str(parameters['operation']['min_gap_m']),
+                          personCapacity=str(parameters['operation']['passenger_capacity']))
         if modern:
             for key, attributes in v2['background_vehicle_types'].items():
                 if not attributes.keys() <= {'length', 'minGap', 'maxSpeed', 'speedFactor'}:
@@ -300,7 +340,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             if vehicle['kind'] == 'drt':
                 depot = input_manifest['depot_edge']
                 t.route.add('initial_' + vid, [depot])
-                t.vehicle.add(vid, 'initial_' + vid, typeID='drt', depart='now')
+                t.vehicle.add(vid, 'initial_' + vid, typeID='drt_' + vehicle['vehicle_class'] if modern else 'drt',
+                              depart='now')
                 lane, length = lane_info[depot]
                 t.vehicle.setStop(vid, depot, pos=length - 1, laneIndex=lane, duration=end + 1, flags=tc.STOP_PARKING)
                 t.vehicle.subscribe(vid, vehicle_vars)
@@ -347,17 +388,22 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         book = None
         if modern:
             book = FacilityCapacity({key: int(row['capacity']) for key, row in terminals.items()
-                                     if row['kind'] == 'facility'}, v2['initial_occupancy'])
+                                     if row['kind'] == 'facility'}, initial_occupancy)
             occupancy = book.occupied
-        final_states = FINAL | {'pre_start_excluded', 'undeparted'}
+        final_states = FINAL | {'evacuated_before_start', 'undeparted'}
         exits = sorted(key for key, row in terminals.items() if row['kind'] == 'boundary_exit')
+        if modern:
+            if not eligible_exits <= set(exits):
+                raise ValueError('Exit classification names an unknown boundary exit')
+            # K3/K4/W destinations are limited to exits outside the estimated flood extent.
+            exits = [key for key in exits if key in eligible_exits]
         arrival_claims = {}
         latest_v, latest_p, pending_arrivals = {}, {}, []
         cycle, route_counter = 0, 0
         counts = {key: 0 for key in ['steps', 'controller_ticks', 'snapshots', 'teleports', 'collisions',
             'transition_rows', 'closed_entry_rows', 'ambiguous_transitions', 'candidate_rows', 'dispatch_cycles',
             'missing_vehicle_subscriptions', 'missing_person_subscriptions', 'reentry_pending_frames',
-            'departure_pending_frames', 'snapshot_actor_rows']}
+            'departure_pending_frames', 'snapshot_actor_rows', 'arrival_decisions', 'arrival_without_decision']}
         def destination(pid):
             return terminals[people[pid]['terminal_id']]['edge_id']
         def point(kind, identifier, mode):
@@ -377,20 +423,24 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 event(now, 'vehicle_route_feasibility', vehicle_id=vid, source_lane_id=raw['lane_id'],
                       target_edge=target, target_position_m=target_position, **source_receipt, **receipt)
             return path, travel
-        def closest_exit(path_to, direction=None):
+        def exit_candidates(path_to, keys):
+            """(length, terminal_id, path) for each listed exit that has an open route."""
             choices = []
-            for target in exits:
-                if direction and v2['outflow']['accepted_boundary_classification'][target] != direction:
-                    continue
+            for target in keys:
                 path, length = path_to(target)
                 if path:
                     choices.append((length, target, path))
+            return choices
+
+        def closest_exit(path_to):
+            # K4/W overflow: nearest eligible exit regardless of direction.
+            choices = exit_candidates(path_to, exits)
             if not choices:
                 return '', []
-            _, target, path = min(choices)
+            _, target, path = min(choices, key=lambda c: (c[0], c[1]))
             return target, path
 
-        def reassign(vid, target, members, reason):
+        def reassign(vid, target, members, reason, **extra):
             old = vehicles[vid]['terminal_id']
             vehicles[vid]['terminal_id'] = target
             for pid in members:
@@ -398,7 +448,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 if pid in requests:
                     requests[pid]['terminal_id'] = target
             event(now, 'terminal_reassigned', vehicle_id=vid, person_ids=list(members),
-                  previous_terminal_id=old, terminal_id=target, reason=reason)
+                  previous_terminal_id=old, terminal_id=target, reason=reason, **extra)
 
         def reserve(vid, target, members):
             reserved = book.reserve(vid, target, members)
@@ -407,13 +457,89 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             return reserved
 
         def finish_vehicle_arrival(vid, members):
+            v = vehicles[vid]
+            facility = v['terminal_id']
+            if (book and members and vid not in book.claims
+                    and terminals.get(facility, {}).get('kind') == 'facility'
+                    and (v['kind'] == 'car' or setting['overflow_drt'])):
+                # The crew is decided as one party; a missed approach window is counted, not hidden.
+                counts['arrival_without_decision'] += v.get('arrival_decision') is None
+                event(now, 'facility_arrival_check', vehicle_id=vid, terminal_id=facility,
+                      prior_decision=v.get('arrival_decision'))
+                if not reserve(vid, facility, members):
+                    for pid in members:
+                        people[pid]['arrival_sec'] = now
+                        person_state(pid, 'capacity_rejected', now, 'party_full_on_arrival')
+                        event(now, 'person_terminal', person_id=pid, status='capacity_rejected', terminal_id=facility)
+                    return
             if book and vid in book.claims:
-                facility = vehicles[vid]['terminal_id']
                 book.admit(vid, facility, members)
                 arrival_claims.update((pid, facility) for pid in members)
                 event(now, 'facility_claim_admitted', vehicle_id=vid, terminal_id=facility,
                       person_ids=list(members))
             pending_arrivals.extend(members)
+
+        def arrival_decision(vid, now):
+            """K4/W: decide fullness on the approach (pre-terminal or terminal edge), before removal."""
+            v = vehicles[vid]
+            data = latest_v.get(vid, {})
+            current = data.get(tc.VAR_ROAD_ID, '')
+            if not current or current.startswith(':') or v.get('reentry_expected'):
+                return
+            index, route = int(data.get(tc.VAR_ROUTE_INDEX, -1)), v['route']
+            if not 0 <= index < len(route) or index < len(route) - 2:
+                return
+            facility = v['terminal_id']
+            counts['arrival_decisions'] += 1
+            receipt = dict(route_index=index, route_length=len(route), source_edge=current)
+            if reserve(vid, facility, v['members']):
+                v['arrival_decision'] = 'reserved'
+                event(now, 'facility_arrival_decision', vehicle_id=vid, terminal_id=facility,
+                      decision='reserved', **receipt)
+                return
+            target, path = closest_exit(lambda key: vehicle_path(
+                vid, terminals[key]['edge_id'], point('terminal', key, 'passenger'), 'length', trace=False))
+            event(now, 'facility_arrival_decision', vehicle_id=vid, terminal_id=facility,
+                  decision='full_to_exit' if target else 'full_no_exit', exit_id=target, **receipt)
+            v['arrival_decision'] = 'full_to_exit' if target else 'full_no_exit'
+            if not target:
+                return
+            reason = 'private_capacity_overflow' if v['kind'] == 'car' else 'drt_capacity_overflow'
+            reassign(vid, target, v['members'], reason)
+            target_position = point('terminal', target, 'passenger')
+            path, _ = vehicle_path(vid, terminals[target]['edge_id'], target_position)
+            if not path:
+                raise RuntimeError('Selected overflow exit lost its route within the same tick')
+            if v['kind'] == 'drt':
+                bus_route(vid, path, now, target_position)
+                return
+            # TraCI cannot move a private car's arrival position, so the exit is a parking stop
+            # and the controller completes the trip when the car is stopped there.
+            actual = set_vehicle_route(t, vid, path, lane_info, end + 1, stop_pos=target_position)
+            source_index = len(actual) - len(path)
+            if source_index < 0 or actual[source_index:] != path:
+                raise RuntimeError('Private overflow route does not retain its remaining suffix')
+            v.update(route=actual, route_version=v['route_version'] + 1, overflow_stop=True,
+                     target_position_m=target_position)
+            last[vid] = (current, now, source_index)
+            event(now, 'private_reroute', vehicle_id=vid, route=actual, requested_remaining_route=path,
+                  source_edge=current, source_lane_position=t.vehicle.getLanePosition(vid),
+                  target_position_m=target_position, route_version=v['route_version'], reason=reason)
+
+        def overflow_stop_arrival(vid, now):
+            v = vehicles[vid]
+            data = latest_v.get(vid, {})
+            if not int(data.get(tc.VAR_STOPSTATE, 0)) & 1 or data.get(tc.VAR_ROAD_ID) != v['route'][-1]:
+                return
+            observe_transition(vid, 'passenger', v['route'][-1], now, v['route'],
+                               observed_index=len(v['route']) - 1)
+            event(now, 'private_overflow_arrival', vehicle_id=vid, terminal_id=v['terminal_id'])
+            # Release the exit stop first so SUMO does not report an aborted stop on removal.
+            clear_vehicle_stops(t, vid)
+            remove_sumo_actor(t, vid, 'passenger')
+            finish_vehicle_arrival(vid, v['members'])
+            v['status'] = 'arrived'
+            last.pop(vid, None)
         def current_walk_stage(pid):
             for index in range(t.person.getRemainingStages(pid)):
                 stage = t.person.getStage(pid, index)
@@ -532,16 +658,10 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             v['active_person'] = members[0]
             target = people[members[0]]['terminal_id']
             v['terminal_id'] = target
+            # W decides fullness on the approach, like K4, so a new trip starts undecided.
+            v['arrival_decision'] = None
             target_position = point('terminal', target, 'passenger')
             path, _ = vehicle_path(vid, terminals[target]['edge_id'], target_position)
-            if (book and setting['overflow_drt'] and terminals[target]['kind'] == 'facility'
-                    and not reserve(vid, target, members)):
-                target, path = closest_exit(lambda key: vehicle_path(
-                    vid, terminals[key]['edge_id'], point('terminal', key, 'passenger'), 'length', trace=False))
-                if target:
-                    reassign(vid, target, members, 'drt_capacity_overflow')
-                    target_position = point('terminal', target, 'passenger')
-                    path, _ = vehicle_path(vid, terminals[target]['edge_id'], target_position)
             if not path:
                 remove_actor(vid, 'passenger', 'stranded_drt', now)
                 return
@@ -550,7 +670,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
 
         def pooled_pickup(vid, now):
             v = vehicles[vid]
-            if len(v['members']) >= setting['pool']:
+            if len(v['members']) >= v['capacity']:
                 return False
             terminal = people[v['members'][0]]['terminal_id']
             pick_records = v['pool_pickups']
@@ -566,7 +686,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                     point('terminal', terminal, 'passenger'), 'travel_sec')
                 completion = now + pickup + board_time + delivery + alight_time * (len(v['members']) + 1)
                 proposed = Pickup(pid, terminal, now + pickup, p['deadline_sec'])
-                if add_pickup(pick_records, proposed, setting['pool'], completion, end) is not None:
+                if add_pickup(pick_records, proposed, v['capacity'], completion, end) is not None:
                     key = (-int(setting['type4_first'] and p['person_type'] == 'type4'),
                            p['ready_sec'], pickup, pid)
                     options.append((key, pid, origin_pos, proposed, completion))
@@ -659,6 +779,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 applied.add(at)
             if due:
                 route_cache.clear()
+            route_changed = set()
             for vid, v in vehicles.items():
                 if v['status'] in ('not_ready', 'arrived', 'stranded'):
                     continue
@@ -681,7 +802,9 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                     remove_actor(vid, 'passenger', 'route_cut', now)
                 elif v['kind'] == 'drt':
                     bus_route(vid, replacement, now, target_position)
+                    route_changed.add(vid)
                 else:
+                    route_changed.add(vid)
                     apply_remaining_route(t, vid, replacement, 'reroute_' + vid + '_' + str(v['route_version'] + 1))
                     v['route'], v['route_version'] = list(t.vehicle.getRoute(vid)), v['route_version'] + 1
                     event(now, 'background_reroute' if v['kind'] == 'background' else 'private_reroute',
@@ -693,6 +816,17 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                     if source_index < 0 or v['route'][source_index:] != replacement:
                         raise RuntimeError('Private route does not retain its remaining suffix')
                     last[vid] = (current, now, source_index)
+            if modern:
+                for vid, v in vehicles.items():
+                    if vid in route_changed or v['status'] in ('not_ready', 'arrived', 'stranded'):
+                        continue
+                    if v['kind'] == 'car' and v.get('overflow_stop'):
+                        overflow_stop_arrival(vid, now)
+                    elif (v.get('arrival_decision') is None and v['members']
+                          and terminals.get(v['terminal_id'], {}).get('kind') == 'facility'
+                          and (v['kind'] == 'car' or (v['kind'] == 'drt' and v['status'] == 'delivery'
+                                                      and setting['overflow_drt']))):
+                        arrival_decision(vid, now)
             for pid, path in list(walking_routes.items()):
                 current = latest_p.get(pid, {}).get(tc.VAR_ROAD_ID, '')
                 action, next_external = pedestrian_closure_action(path, current, last.get(pid, ('', 0))[0], closed['pedestrian'])
@@ -787,15 +921,22 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                             cutoff -= weight
                             if cutoff < 0:
                                 break
-                    facility = v['terminal_id'] and terminals[v['terminal_id']]['kind'] == 'facility'
-                    overflow = not direction and path and facility and not reserve(vid, v['terminal_id'], v['members'])
-                    if direction or overflow:
-                        target, path = closest_exit(lambda key: positioned_car_route(
-                            graphs['passenger'], origin, terminals[key]['edge_id'], origin_position,
-                            point('terminal', key, 'passenger'), 'length'), direction)
+                    # K4: no reservation at departure; fullness is decided on the approach.
+                    if direction:
+                        def route_to(key):
+                            return positioned_car_route(
+                                graphs['passenger'], origin, terminals[key]['edge_id'], origin_position,
+                                point('terminal', key, 'passenger'), 'length')
+                        classification = v2['outflow']['accepted_boundary_classification']
+                        in_direction = [key for key in exits if classification.get(key) == direction]
+                        # No open exit in the drawn direction -> nearest eligible exit in any direction.
+                        target, path, rule = outflow_exit(
+                            exit_candidates(route_to, in_direction),
+                            lambda: exit_candidates(route_to, [k for k in exits if k not in in_direction]))
+                        event(now, 'outflow_destination', vehicle_id=vid, direction=direction, rule=rule,
+                              terminal_id=target, open_in_direction=rule == 'directional_exit')
                         if target:
-                            reason = 'directional_exit' if direction else 'private_capacity_overflow'
-                            reassign(vid, target, v['members'], reason)
+                            reassign(vid, target, v['members'], rule, direction=direction)
                             target_position = point('terminal', target, 'passenger')
                 if not path:
                     reason = 'no_origin_connection' if not origin else 'initial_or_current_closed' if origin in closed['passenger'] else 'no_route'
@@ -1211,24 +1352,36 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         request_fields = ['request_id', 'person_id', 'status', 'vehicle_id', 'terminal_id', 'deadline_sec',
                           *time_fields, 'cancel_reason', 'person_final_status', 'person_final_mode']
         write_csv(run_dir / 'request_results.csv', [requests[pid] for pid in sorted(requests)], request_fields)
+        vehicle_fields = ['vehicle_id', 'kind', 'status', 'distance_m', 'observed_distance_m',
+                          'observed_empty_distance_m', 'maximum_onboard', 'passenger_capacity']
+        if modern:
+            vehicle_fields.append('vehicle_class')
         write_csv(run_dir / 'vehicle_results.csv', [{'vehicle_id': vid, 'kind': v['kind'], 'status': v['status'],
             'distance_m': distances.get(vid, ''), 'observed_distance_m': v['distance_m'],
             'observed_empty_distance_m': v['empty_distance_m'], 'maximum_onboard': v.get('maximum_onboard', 0),
-            'passenger_capacity': parameters['operation']['passenger_capacity'] if v['kind'] == 'drt' else ''}
-            for vid, v in sorted(vehicles.items())],
-            ['vehicle_id', 'kind', 'status', 'distance_m', 'observed_distance_m',
-             'observed_empty_distance_m', 'maximum_onboard', 'passenger_capacity'])
+            'passenger_capacity': (v['capacity'] if modern else parameters['operation']['passenger_capacity'])
+                                  if v['kind'] == 'drt' else '',
+            **({'vehicle_class': v.get('vehicle_class', '')} if modern else {})}
+            for vid, v in sorted(vehicles.items())], vehicle_fields)
         write_csv(run_dir / 'facility_results.csv', [dict(
             terminal_id=key, capacity=r['capacity'],
-            admitted=occupancy[key] - (v2['initial_occupancy'][key] if modern else 0),
-            **({'initial_occupancy': v2['initial_occupancy'][key], 'reserved_at_horizon': book.reserved[key]}
+            admitted=occupancy[key] - (initial_occupancy[key] if modern else 0),
+            **({'initial_occupancy': initial_occupancy[key], 'reserved_at_horizon': book.reserved[key]}
                if modern else {})) for key, r in terminals.items() if r['kind'] == 'facility'])
         counts['closures_applied'] = sum(len(names) for at in applied for names in closure_events[at].values())
-        manifest.update(status='COMPLETED', finished_at_jst=stamp(), summary={
+        summary = {
             'people': len(people), 'states': dict(Counter(p['status'] for p in people.values())),
             'request_states': dict(Counter(q['status'] for q in requests.values())),
             'type_counts': dict(Counter(p['person_type'] for p in people.values())), 'counts': counts,
-            'sumo_errors': summarize_sumo_error_log(run_dir / 'sumo_errors.log')},
+            'sumo_errors': summarize_sumo_error_log(run_dir / 'sumo_errors.log')}
+        if modern:
+            # Primary metric over the fixed denominator: every Type4 person of this population level.
+            summary['type4_outcomes'] = dict(Counter(primary_outcome(p['status'])
+                                                     for p in people.values() if p['person_type'] == 'type4'))
+            summary['type4_denominator'] = sum(1 for p in people.values() if p['person_type'] == 'type4')
+            summary['background'] = dict(background_counts, final_states=dict(Counter(
+                v['status'] for v in vehicles.values() if v['kind'] == 'background')))
+        manifest.update(status='COMPLETED', finished_at_jst=stamp(), summary=summary,
             output_sha256={p.name: sha(p) for p in run_dir.iterdir() if p.is_file() and p.name != 'manifest.json'})
         atomic_json(run_dir / 'manifest.json', manifest)
         return manifest

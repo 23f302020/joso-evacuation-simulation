@@ -3,26 +3,69 @@
   "status": "PENDING_EVIDENCE",
   "simulation_authorized": false,
   "settings": {
-    "B0": {"legacy": true,  "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "B1": {"legacy": true,  "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C0": {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C1": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C2": {"legacy": false, "fleet": 8,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C3": {"legacy": false, "fleet": 12, "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C4": {"legacy": false, "fleet": 4,  "pool": 3, "type4_first": false, "overflow_drt": false},
-    "C5": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": true,  "overflow_drt": false},
-    "C6": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": true},
-    "C7": {"legacy": false, "fleet": 4,  "pool": 3, "type4_first": true,  "overflow_drt": true},
-    "C8": {"legacy": false, "fleet": 12, "pool": 3, "type4_first": true,  "overflow_drt": true}
+    "B0":     {"legacy": true,  "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "B1":     {"legacy": true,  "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C0":     {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "N04":    {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "N07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "N11":    {"legacy": false, "fleet": 11, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "N14":    {"legacy": false, "fleet": 14, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "N21":    {"legacy": false, "fleet": 21, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "P07":    {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "Q07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": true,  "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded"},
+    "W07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded"},
+    "PQW07":  {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": true,  "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded"},
+    "C0_HL":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded"},
+    "C0_HH":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded"},
+    "N07_HL": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded"},
+    "N07_HH": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded"},
+    "C0_T0":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero"},
+    "N07_T0": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero"}
   },
+  "primary_denominator": "all_type4_of_the_population_level_fixed_pre_start_evacuees_kept_as_separate_class",
   "departure": {"zones": null, "curves": null, "denominator_and_missing_policy": null},
-  "initial_occupancy": null,
+  "warning_home": {
+    "source": "type4_rate = A + B*(1-a), A=0.0796, B=0.2879 from jdrt_v2_research_data/license/recalc.py row 'hh-only police 2015 R=4.5% [proposed central]'; a from jdrt_v2_research_data/warning_home/calc_rideshare_warning_out.txt event_central / event_low / event_high, central row, 65+ column (user decision 2026-12-12: 17.0%)",
+    "type3_rate": 0.15,
+    "vehicle_supply": "reference_non_owner_household_rate_kept",
+    "levels": {
+      "central":   {"rideshare_a": 0.686, "type4_rate": 0.1700, "background_factor": 0.8},
+      "home_low":  {"rideshare_a": 0.592, "type4_rate": 0.1971, "background_factor": 0.95},
+      "home_high": {"rideshare_a": 0.786, "type4_rate": 0.1412, "background_factor": 0.65}
+    }
+  },
+  "initial_occupancy": {
+    "source": "Joso verification report pp.46-47 (Toyota ES 100 at 03:40, full at 04:10); no record for the other three",
+    "levels": {
+      "recorded":    {"shelter_2": 0, "shelter_3": 0, "shelter_4": 0, "shelter_8": 100},
+      "toyota_zero": {"shelter_2": 0, "shelter_3": 0, "shelter_4": 0, "shelter_8": 0}
+    }
+  },
   "administrative_closure_edges": null,
   "background_routes": null,
   "background_vehicle_types": null,
   "figure40_edges": null,
   "outflow": {"car_fraction": 0.498, "directions": {"N": 11.0, "E": 32.7, "S": 24.4, "W": 20.1}, "accepted_boundary_classification": null},
   "pool_dwell": null,
-  "fleet_evidence": null,
-  "outside_safety": null
+  "fleet_composition": {
+    "source": "Ibaraki Pref. FY2015 local public transport operation data p.4 (7 vehicles: 3 wagons of 9, 4 sedans of 4)",
+    "classes": {"wagon": {"seating_capacity": 9}, "sedan": {"seating_capacity": 4}},
+    "mix": {
+      "4":  {"wagon": 2, "sedan": 2},
+      "7":  {"wagon": 3, "sedan": 4},
+      "11": {"wagon": 5, "sedan": 6},
+      "14": {"wagon": 6, "sedan": 8},
+      "21": {"wagon": 9, "sedan": 12}
+    },
+    "capacity_includes_driver": null
+  },
+  "outside_safety": {
+    "classification_file": "exit_flood_classification.csv",
+    "kml_sources": ["joso.zip", "bando.zip"],
+    "views": ["2015-09-10 18:00", "union of all time points"],
+    "kinu_side_threshold_m": 1000,
+    "eligible_rule": "outside_in_both_views_kinu_side_unknown_excluded",
+    "reporting": "three_categories_admitted_exited_left_behind",
+    "boundary_exit_counts_as_success": null
+  }
 }

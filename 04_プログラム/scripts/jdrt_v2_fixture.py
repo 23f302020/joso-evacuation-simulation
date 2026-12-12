@@ -3,6 +3,7 @@ from dataclasses import replace
 import subprocess
 from xml.etree import ElementTree as ET
 
+from scripts.jdrt_choice_policy import hash_number
 from scripts.jdrt_corrected_dynamic_inputs import write_json
 from scripts.jdrt_realtime_choice_inputs import sha, write_csv
 from scripts.jdrt_v2_inputs import WORKSPACE
@@ -17,10 +18,13 @@ def prepare_fixture(binding, run_id, setting, toolchain):
     folder = base / 'fixture_inputs'
     folder.mkdir()
     node_xml, edge_xml = ET.Element('nodes'), ET.Element('edges')
-    coordinates = {'w': (0, 0), 'a': (200, 0), 'b': (460, 0), 'c': (650, 0),
-                   's': (460, 120), 'n': (650, 120), 'x': (850, 0)}
-    roads = [('depot', 'w', 'a'), ('origin', 'a', 'b'), ('main', 'b', 'c'),
-             ('shelter', 'b', 's'), ('bypass1', 'b', 'n'), ('bypass2', 'n', 'c'), ('exit', 'c', 'x')]
+    # The shelter sits behind an approach edge, so a full shelter is found on the approach,
+    # not at departure (K4/W decided on arrival).
+    coordinates = {'w': (0, 0), 'a': (200, 0), 'b': (460, 0), 'c': (650, 0), 'p': (460, 150),
+                   's': (460, 300), 'q': (760, 160), 'n': (650, 120), 'x': (850, 0)}
+    roads = [('depot', 'w', 'a'), ('origin', 'a', 'b'), ('main', 'b', 'c'), ('approach', 'b', 'p'),
+             ('shelter', 'p', 's'), ('back1', 'p', 'q'), ('back2', 'q', 'c'), ('bypass1', 'b', 'n'),
+             ('bypass2', 'n', 'c'), ('exit', 'c', 'x')]
     for name, (x, y) in coordinates.items():
         ET.SubElement(node_xml, 'node', id=name, x=str(x), y=str(y))
     for name, start, end in roads:
@@ -44,19 +48,38 @@ def prepare_fixture(binding, run_id, setting, toolchain):
                                             pedestrian=dict(directed=False, nodes={}, edges=[])))
     parameters = binding.parameters
     seed = parameters['seeds'][0]
-    chosen = dict(parameters['v2']['settings'][setting])
-    if setting in ('C4', 'C7'):
-        # One vehicle ensures that multiple simultaneous requests can exercise pooling.
+    v2 = parameters['v2']
+    chosen = dict(v2['settings'][setting])
+    composition = dict(v2['fleet_composition'])
+    if chosen['pool'] > 1:
+        # One sedan ensures that multiple simultaneous requests can exercise pooling.
         chosen['fleet'] = 1
-    fixture_cfg = dict(parameters['v2'], departure={
-        'zones': {f'origin_{i}': 'fixture' for i in range(4)},
+        composition['mix'] = {'1': {'sedan': 1}}
+    home = chosen['warning_home']
+
+    def outflow_draw(vid):
+        # Same draw as the executor's K3 split.
+        return (hash_number(seed, vid, 'outside') >> 203) / (1 << 53)
+    # A second car takes K3 toward 'W', where the fixture has no exit, so the nearest-exit
+    # fallback is exercised; the first car stays on the shelter path for K4.
+    main_draw = outflow_draw('fixture_car')
+    k3_car = next((f'fixture_car_k3_{n}' for n in range(1000) if outflow_draw(f'fixture_car_k3_{n}') < main_draw), None)
+    if k3_car is None:
+        raise ValueError('No fixture vehicle ID falls below the K3 draw of fixture_car')
+    car_fraction = (outflow_draw(k3_car) + main_draw) / 2
+    fixture_cfg = dict(v2, departure={
+        'zones': {f'origin_{i}': 'fixture' for i in range(5)},
         'curves': {'fixture': {'points': [[0, 1], [480, 1]], 'eventual_fraction': 1}}},
-        initial_occupancy={'facility': 2},
-        administrative_closure_edges=[dict(edge_id='main', mode='passenger', closure_sec=95)],
+        initial_occupancy=dict(levels={chosen['occupancy']: {'facility': 2}}),
+        warning_home=dict(v2['warning_home'], levels={home: dict(v2['warning_home']['levels'][home],
+                                                                 background_factor=0.5)}),
+        fleet_composition=composition,
+        # Closure after the first scaled background trip (120 s) so its reroute is exercised.
+        administrative_closure_edges=[dict(edge_id='main', mode='passenger', closure_sec=150)],
         background_routes=[dict(entry_edge='depot', exit_edge='exit', class_id='small',
                                 count=30, hour_start_sec=0)],
         background_vehicle_types={'small': dict(length=4, minGap=2)},
-        outflow=dict(car_fraction=0, directions={'E': 1}, accepted_boundary_classification={'boundary': 'E'}),
+        outflow=dict(car_fraction=car_fraction, directions={'W': 1}, accepted_boundary_classification={'boundary': 'E'}),
         pool_dwell=dict(boarding_per_person_sec=4, alighting_per_person_sec=4),
         settings={setting: chosen})
     mode = 'u50' if chosen['fleet'] else None
@@ -66,16 +89,20 @@ def prepare_fixture(binding, run_id, setting, toolchain):
                    origin_id=f'origin_{i}', base_mode='walk' if i < 3 else 'car',
                    vehicle_id='' if i < 3 else 'fixture_car', ready_sec=0,
                    intent_u50=bool(chosen['fleet'] and i < 3)) for i in range(4) if i == 3 or mode]
-    write_csv(folder / f'common_realization_seed{seed}.csv', people)
-    write_csv(folder / 'origins.csv', [dict(origin_id=f'origin_{i}', edge_id='origin') for i in range(4)])
+    people.append(dict(person_id='person_4', person_type='type1', origin_id='origin_4', base_mode='car',
+                       vehicle_id=k3_car, ready_sec=0, intent_u50=False))
+    write_csv(folder / f'pop_{home}_common_realization_seed{seed}.csv', people)
+    write_csv(folder / v2['outside_safety']['classification_file'],
+              [dict(terminal_id='boundary', edge_id='exit', eligible_destination=True)])
+    write_csv(folder / 'origins.csv', [dict(origin_id=f'origin_{i}', edge_id='origin') for i in range(5)])
     write_csv(folder / 'destinations_facility_first.csv',
-              [dict(origin_id=f'origin_{i}', terminal_id='facility') for i in range(4)])
+              [dict(origin_id=f'origin_{i}', terminal_id='facility') for i in range(5)])
     write_csv(folder / 'terminals.csv', [
         dict(terminal_id='facility', kind='facility', capacity=2, edge_id='shelter'),
         dict(terminal_id='boundary', kind='boundary_exit', capacity='', edge_id='exit')])
     write_csv(folder / 'place_positions.csv', [
         *[dict(kind='origin', place_id=f'origin_{i}', car_pos_m=30 + 45 * i,
-               pedestrian_pos_m='') for i in range(4)],
+               pedestrian_pos_m='') for i in range(5)],
         dict(kind='terminal', place_id='facility', car_pos_m=100, pedestrian_pos_m=''),
         dict(kind='terminal', place_id='boundary', car_pos_m=150, pedestrian_pos_m='')])
     write_csv(folder / 'hazard.csv', [dict(edge_id='main', mode='passenger', closure_sec='')])

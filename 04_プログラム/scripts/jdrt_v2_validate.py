@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 from scripts.jdrt_corrected_dynamic_inputs import read_json, verify_shas
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
+from scripts.jdrt_v2_policy import fleet_classes, passenger_seats_bound, primary_outcome
 from scripts.jdrt_v2_runtime import checked_directory
 
 
@@ -118,6 +119,82 @@ def audit_passengers(requests, people, vehicles, events, setting, end):
                 < float(request['deadline_sec'])):
             return False, {}
     return all(int(v['maximum_onboard']) == maximum[vid] for vid, v in vehicles.items()), maximum
+
+
+def audit_type4(people, realized, summary):
+    """Primary metric recomputed from person rows over the fixed all-Type4 denominator."""
+    outcomes = Counter(primary_outcome(row['status']) for row in people.values() if row['person_type'] == 'type4')
+    denominator = sum(1 for row in realized.values() if row['person_type'] == 'type4')
+    return (outcomes == Counter(summary['type4_outcomes']) and sum(outcomes.values()) == denominator
+            == summary['type4_denominator'])
+
+
+def audit_background(vehicles, events, recorded):
+    """Inserted = exited + remaining + removed; every created trip is inserted or refused once."""
+    rows = {vid: row for vid, row in vehicles.items() if row['kind'] == 'background'}
+    seen = defaultdict(list)
+    for event in events:
+        if event['event'] in ('background_departure_requested', 'background_not_inserted', 'background_exited'):
+            seen[event['event']].append(event['vehicle_id'])
+        elif event['event'] == 'actor_removed' and event['actor_id'] in rows:
+            seen['removed'].append(event['actor_id'])
+    if any(len(ids) != len(set(ids)) or not set(ids) <= rows.keys() for ids in seen.values()):
+        return False
+    inserted, refused = set(seen['background_departure_requested']), set(seen['background_not_inserted'])
+    exited, removed = set(seen['background_exited']), set(seen['removed'])
+    remaining = {vid for vid, row in rows.items() if row['status'] in ('pending', 'travelling')}
+    never_due = {vid for vid, row in rows.items() if row['status'] == 'not_ready'}
+    return (not inserted & refused and not exited & removed and not (exited | removed) & remaining
+            and inserted == exited | removed | remaining
+            and len(inserted) + len(refused) + len(never_due) == len(rows) == recorded['created']
+            and recorded['created'] <= recorded['scaled']
+            and all(rows[vid]['status'] == 'arrived' for vid in exited)
+            and all(rows[vid]['status'] == 'stranded' for vid in removed | refused))
+
+
+def audit_arrival_decisions(events, vehicle_ids):
+    """K4/W: vehicle reservations happen only on the approach or at the arrival check."""
+    anchors = set()
+    for event in events:
+        if event['event'] == 'facility_arrival_decision':
+            length, index = event['route_length'], event['route_index']
+            if not (0 <= index < length and index >= length - 2):
+                return False
+            anchors.add((event['time_sec'], event['vehicle_id']))
+        elif event['event'] == 'facility_arrival_check':
+            anchors.add((event['time_sec'], event['vehicle_id']))
+    return all((event['time_sec'], event['vehicle_id']) in anchors for event in events
+               if event['event'] == 'facility_reservation' and event['vehicle_id'] in vehicle_ids)
+
+
+EXIT_REASONS = {'directional_exit', 'directional_fallback_nearest',
+                'private_capacity_overflow', 'drt_capacity_overflow'}
+
+
+def audit_exit_targets(events, eligible, classification):
+    """Every exit is eligible; K3 rules agree with the direction table (fallback only off-direction)."""
+    for event in events:
+        if event['event'] != 'terminal_reassigned':
+            continue
+        target, reason = event['terminal_id'], event.get('reason')
+        if target not in eligible or reason not in EXIT_REASONS:
+            return False
+        direction = event.get('direction')
+        if reason == 'directional_exit' and (not direction or classification.get(target) != direction):
+            return False
+        if reason == 'directional_fallback_nearest' and (not direction or classification.get(target) == direction):
+            return False
+    return True
+
+
+def audit_fleet(vehicles, setting, composition):
+    drt = [row for row in vehicles.values() if row['kind'] == 'drt']
+    if not drt:
+        return setting['fleet'] == 0
+    seats = passenger_seats_bound(composition['classes'], composition['capacity_includes_driver'])
+    return (Counter(row['vehicle_class'] for row in drt) == Counter(fleet_classes(composition['mix'], len(drt)))
+            and all(int(row['passenger_capacity']) == min(setting['pool'], seats[row['vehicle_class']])
+                    for row in drt))
 
 
 def reference_comparison(folder, manifest, reference):
@@ -238,13 +315,30 @@ def validate_run(binding, run_id, purpose, reference=None):
         and all(people[pid]['person_type'] == p['person_type'] for pid, p in realized.items()))
     checks['eligibility_clock'] = all(
         pid not in requests and not row['depart_sec']
-        for pid, row in people.items() if row['status'] in ('pre_start_excluded', 'undeparted'))
+        for pid, row in people.items() if row['status'] in ('evacuated_before_start', 'undeparted'))
     caps = {r['terminal_id']: int(r['capacity']) for r in read_csv(inputs / 'terminals.csv') if r['kind'] == 'facility'}
-    initial = dict.fromkeys(caps, 0) if setting['legacy'] else cfg['v2']['initial_occupancy']
+    v2 = cfg['v2']
+    initial = (dict.fromkeys(caps, 0) if setting['legacy']
+               else v2['initial_occupancy']['levels'][setting['occupancy']])
     checks.update(audit_facilities(facilities, people, caps, initial, events))
     checks['passenger_accounting'], maximum = audit_passengers(requests, people, vehicles, events, setting, end)
     counts = Counter(row['kind'] for row in vehicles.values())
     checks['fleet_count'] = counts['drt'] == setting['fleet']
+    if not setting['legacy']:
+        eligible = {r['terminal_id'] for r in read_csv(inputs / v2['outside_safety']['classification_file'])
+                    if r['eligible_destination'] == 'True'}
+        expected = f"pop_{setting['warning_home']}_common_realization_seed{manifest['seed']}.csv"
+        source_people = {r['person_id']: r['person_type'] for r in read_csv(inputs / expected)}
+        checks['population_file'] = (manifest['population_file'] == expected
+                                     and source_people == {pid: row['person_type'] for pid, row in realized.items()})
+        checks['type4_fixed_denominator'] = audit_type4(people, realized, census_state)
+        checks['background_conservation'] = audit_background(vehicles, events, census_state['background'])
+        checks['arrival_decisions'] = audit_arrival_decisions(
+            events, {vid for vid, row in vehicles.items() if row['kind'] in ('car', 'drt')})
+        checks['eligible_exit_targets'] = audit_exit_targets(
+            events, eligible, v2['outflow']['accepted_boundary_classification'] or {}) and set(
+            manifest['eligible_exits']) == eligible
+        checks['fleet_composition'] = audit_fleet(vehicles, setting, v2['fleet_composition'])
     checks['native_tripinfo'] = (trips.keys() <= vehicles.keys() and all(
         math.isclose(float(trip['routeLength']), float(vehicles[vid]['distance_m']), rel_tol=0, abs_tol=1e-6)
         and 'teleport' not in trip.get('vaporized', '').lower()
@@ -277,19 +371,41 @@ def validate_run(binding, run_id, purpose, reference=None):
     checks['known_actor_observations'] = not actor_invalid
     simultaneous = max(map(len, parked_at_depot.values()), default=0)
     if purpose == 'fixture':
+        decided = [e for e in events if e['event'] == 'facility_arrival_decision' and e['decision'] == 'full_to_exit']
+        kinds = {vid: row['kind'] for vid, row in vehicles.items()}
         checks['fixture_depot_fleet'] = simultaneous == setting['fleet']
         checks['fixture_private_overflow'] = any(e['event'] == 'terminal_reassigned'
             and e.get('reason') == 'private_capacity_overflow' for e in events)
+        # The full shelter is found on the approach edge, never at the origin.
+        checks['fixture_private_on_approach'] = any(kinds[e['vehicle_id']] == 'car' and e['route_index'] >= 1
+                                                    for e in decided)
+        checks['fixture_private_exit_arrival'] = any(e['event'] == 'private_overflow_arrival' for e in events) and all(
+            people[pid]['status'] == 'boundary_exit' for pid, row in realized.items() if row['base_mode'] == 'car')
+        # K3: the fixture's drawn direction has no exit, so the car must fall back to the nearest one.
+        checks['fixture_directional_fallback'] = any(
+            e['event'] == 'outflow_destination' and e['rule'] == 'directional_fallback_nearest'
+            and e['terminal_id'] for e in events) and any(
+            e['event'] == 'terminal_reassigned' and e.get('reason') == 'directional_fallback_nearest' for e in events)
         checks['fixture_background_reroute'] = any(e['event'] == 'background_reroute' for e in events)
-        if manifest['setting'] == 'C4':
-            checks['fixture_three_onboard'] = max(maximum.values(), default=0) == setting['pool']
+        checks['fixture_background_scaled'] = census_state['background']['scaled'] == math.floor(
+            census_state['background']['registered'] * census_state['background']['factor'] + .5)
+        if setting['pool'] > 1 and not setting['type4_first']:
+            # As before (old C4 only): with Q the pooled pickup jumps to the farther Type4 origin
+            # on the one-way synthetic edge, so the Type3 request behind it cannot be reached.
+            checks['fixture_three_onboard'] = max(maximum.values(), default=0) == max(
+                int(row['passenger_capacity']) for row in vehicles.values() if row['kind'] == 'drt')
         if setting['overflow_drt']:
             checks['fixture_drt_overflow'] = any(e['event'] == 'terminal_reassigned'
-                and e.get('reason') == 'drt_capacity_overflow' for e in events)
+                and e.get('reason') == 'drt_capacity_overflow' for e in events) and any(
+                kinds[e['vehicle_id']] == 'drt' for e in decided)
     if reference is not None:
         comparison = reference_comparison(folder, manifest, reference)
         checks['v1_replay'] = comparison['same_toolchain'] and all(comparison['table_byte_equality'].values())
         report['v1_comparison'] = comparison
+    if not setting['legacy']:
+        # Reported, not gated: crews that reached a facility without an approach decision.
+        report['arrival_without_decision'] = census_state['counts']['arrival_without_decision']
+        report['type4_outcomes'] = census_state['type4_outcomes']
     report.update(status='PASS' if all(checks.values()) else 'INVALID', checks=checks,
                   observed_simultaneous_depot_parking=simultaneous, vehicle_counts=dict(counts),
                   maximum_onboard=max(maximum.values(), default=0))

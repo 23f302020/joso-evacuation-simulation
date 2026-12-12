@@ -67,7 +67,8 @@ def main():
                           input_manifest_sha256=sha(binding.inputs / 'manifest.json'),
                           implementation_sha256=implementation_shas(), pending_evidence=pending,
                           required_technical_checks=['current_fixtures', 'all_first_seed_smokes',
-                             'v1_B0_B1_archival_replay', 'C0_only_figure40_comparison'])
+                             'v1_B0_B1_archival_replay', 'C0_only_figure40_comparison',
+                             'depot_probe_largest_fleet'])
             with path.open('x', encoding='utf-8') as stream:
                 json.dump(report, stream, ensure_ascii=False, indent=2)
                 stream.write('\n')

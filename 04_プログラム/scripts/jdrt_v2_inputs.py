@@ -8,6 +8,8 @@ from scripts.jdrt_corrected_dynamic_inputs import (
     CONFIG as V1_CONFIG, ROOT, copied_files, merged_positions, read_json, verify_shas, write_json,
 )
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha, write_csv
+from scripts.jdrt_v2_outside import classify, write_classification
+from scripts.jdrt_v2_population import build_level, control_reproduction
 
 SERIES = 'joso_jdrt_corrected_dynamic_v2'
 CONFIG = ROOT / '04_プログラム/config/jdrt_corrected_dynamic_v2.json'
@@ -24,9 +26,11 @@ EVIDENCE_PATHS = {
     'figure40_edges': '図40 速度階級・比較時間と対象辺',
     'outflow.accepted_boundary_classification': 'K3 退出境界の方向対応と調査比率の適用規則',
     'pool_dwell': 'P 相乗り時の乗降時間の単位と根拠',
-    'fleet_evidence': 'N 8台・12台を運用できる根拠',
-    'outside_safety': '退出境界先の安全性または報告範囲の明示判断',
+    'fleet_composition.capacity_includes_driver': 'N 定員（ワゴン9・セダン4）に運転者を含むか',
+    'outside_safety.boundary_exit_counts_as_success': '域外へ出た人を避難成功に数えるか（ユーザー判断。決まるまで3区分で報告）',
 }
+HYDRAULIC = ('02_情報調査/氾濫・浸水/jdrt_realtime_20261015/derived/usace_original/'
+             'LifeSim_Validation_Joso/Hydraulic_Data/Calibrated/Calibrated.hdf')
 
 
 def pending_evidence(cfg):
@@ -136,6 +140,19 @@ def build_inputs(research_root, survey_root, folder, toolchain):
                 edge = net.getEdge(terminal['edge_id'])
                 lon, lat = net.convertXY2LonLat(*edge.getToNode().getCoord())
                 writer.writerow([terminal['terminal_id'], terminal['edge_id'], lon, lat, 'PENDING_EVIDENCE'])
+    # Change 6: exits against the GSI estimated inundation (18:00 view and union of all views).
+    kml = [survey_root / 'outside' / 'kml' / name for name in cfg['outside_safety']['kml_sources']]
+    hydraulic = research_root / HYDRAULIC
+    exits, exit_summary = classify(read_csv(folder / 'boundary_positions.csv'), kml, hydraulic,
+                                   cfg['outside_safety']['kinu_side_threshold_m'])
+    write_classification(folder / cfg['outside_safety']['classification_file'], exits)
+    exit_summary['source_sha256'] = {path.name: sha(path) for path in (*kml, hydraulic)}
+    # Changes 4 and 7: population levels; the v1-rate control must reproduce the static parent first.
+    control = control_reproduction(research_root, parent, static, parent_cfg, folder)
+    levels = {}
+    for level, spec in cfg['warning_home']['levels'].items():
+        levels[level] = build_level(research_root, parent, static, parent_cfg, cfg['warning_home']['type3_rate'],
+                                    spec['type4_rate'], folder, f'pop_{level}_')
     counts = Counter(row['person_type'] for row in read_csv(folder / 'people.csv'))
     receipt = {
         'series_id': SERIES, 'status': 'PREPARED_OFFLINE', 'research_adoption_permitted': False,
@@ -145,6 +162,7 @@ def build_inputs(research_root, survey_root, folder, toolchain):
         'depot_edge': read_json(depot_path)['depot_edge'], 'population_counts': dict(counts),
         'census_source_sha256': {name: sha(census / name) for name in ('kasyo08.csv', 'zkntrf08.csv', 'out.txt')},
         'counts': static['counts'], 'provenance': provenance, 'pending_evidence': pending_evidence(cfg),
+        'population_control': control, 'population_levels': levels, 'exit_classification': exit_summary,
         'artifacts': {path.name: sha(path) for path in sorted(folder.iterdir())},
     }
     write_json(folder / 'manifest.json', receipt)

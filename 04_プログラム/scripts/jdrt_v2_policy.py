@@ -2,6 +2,7 @@
 from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 
 
@@ -107,3 +108,111 @@ def add_pickup(pickups, candidate, capacity, completion_sec, horizon):
                 or not p.start <= candidate.start for p in pickups)):
         return None
     return [*pickups, candidate]
+
+
+# Primary-outcome classes over the fixed all-Type4 denominator (2026-12-12 user decision).
+OUTCOME_ADMITTED, OUTCOME_EXITED = 'admitted', 'boundary_exit'
+OUTCOME_BEFORE_START, OUTCOME_LEFT_BEHIND = 'evacuated_before_start', 'left_behind'
+
+
+def primary_outcome(status):
+    """Every person keeps one class; only the first two plus pre-start are not left behind."""
+    if status in (OUTCOME_ADMITTED, OUTCOME_EXITED, OUTCOME_BEFORE_START):
+        return status
+    return OUTCOME_LEFT_BEHIND
+
+
+def scale_counts(counts, factor):
+    """Scale integer counts so the total is round-half-up(total*factor) by largest remainder.
+
+    Ties on the remainder are broken by input order so the result is deterministic.
+    """
+    if factor < 0 or any(type(c) is not int or c < 0 for c in counts):
+        raise ValueError('Counts must be non-negative integers and the factor non-negative')
+    exact = [Fraction(c) * Fraction(str(factor)) for c in counts]
+    target = math.floor(sum(exact, Fraction(0)) + Fraction(1, 2))
+    floors = [math.floor(x) for x in exact]
+    order = sorted(range(len(counts)), key=lambda i: (-(exact[i] - floors[i]), i))
+    for i in order[:target - sum(floors)]:
+        floors[i] += 1
+    return floors
+
+
+def scale_background(rows, factor):
+    """New rows whose counts are scaled per clock hour; route order breaks remainder ties."""
+    groups = {}
+    for index, row in enumerate(rows):
+        groups.setdefault(row['hour_start_sec'], []).append(index)
+    scaled = [None] * len(rows)
+    for indices in groups.values():
+        for index, count in zip(indices, scale_counts([rows[i]['count'] for i in indices], factor)):
+            scaled[index] = dict(rows[index], count=count, registered_count=rows[index]['count'])
+    return scaled
+
+
+def execution_window(purpose, legacy, full_cohort, smoke_end, duration):
+    """End second of a technical run; full horizons are limited to fixtures and B0/B1 replays."""
+    if purpose == 'fixture':
+        if full_cohort:
+            raise ValueError('Fixtures cannot claim a full-cohort replay')
+        return duration
+    if purpose != 'smoke':
+        raise ValueError('Only technical executions are available for the v2 candidate')
+    if full_cohort:
+        if not legacy:
+            raise ValueError('Full-cohort archival replay is restricted to B0 and B1')
+        return duration
+    if type(smoke_end) is not int or not 0 < smoke_end < duration:
+        raise ValueError('Short smoke end must fall inside the study horizon')
+    return smoke_end
+
+
+OUTFLOW_RULES = ('directional_exit', 'directional_fallback_nearest', 'no_eligible_exit')
+
+
+def outflow_exit(directional, fallback):
+    """K3 exit choice over (length, terminal_id, path) candidates that already have an open route.
+
+    The nearest exit in the drawn direction wins (ties by terminal ID). When no exit in that
+    direction is open, the nearest eligible exit in any direction is used instead of no_route
+    (user decision 2026-12-12). `fallback` is a callable so routes are only searched if needed.
+    """
+    for candidates, rule in ((directional, OUTFLOW_RULES[0]), (None, OUTFLOW_RULES[1])):
+        candidates = fallback() if candidates is None else candidates
+        if candidates:
+            _, target, path = min(candidates, key=lambda c: (c[0], c[1]))
+            return target, path, rule
+    return '', [], OUTFLOW_RULES[2]
+
+
+def fleet_classes(composition, fleet):
+    """Vehicle index -> class; classes follow the registered order (wagons first)."""
+    if fleet == 0:
+        return []
+    mix = composition[str(fleet)]
+    if sum(mix.values()) != fleet or any(type(n) is not int or n < 0 for n in mix.values()):
+        raise ValueError('Fleet composition does not close on the fleet size')
+    return [name for name, number in mix.items() for _ in range(number)]
+
+
+def passenger_seats_bound(classes, capacity_includes_driver):
+    """Conservative passenger seats: while the driver question is open, assume the driver is included."""
+    return {name: spec['seating_capacity'] - (0 if capacity_includes_driver is False else 1)
+            for name, spec in classes.items()}
+
+
+def combine_type4(base_rows, type4_rows):
+    """Keep Type1/Type3 of the base allocation; take Type4 (and so Type2) from the Type4-rate run."""
+    by_origin = {row['origin_id']: row for row in type4_rows}
+    if (set(by_origin) != {row['origin_id'] for row in base_rows}
+            or not len(by_origin) == len(type4_rows) == len(base_rows)):
+        raise ValueError('Type4 allocation must cover exactly the base origins')
+    combined = []
+    for row in base_rows:
+        other = by_origin[row['origin_id']]
+        if (other['elderly_pop'], other['total_pop']) != (row['elderly_pop'], row['total_pop']):
+            raise ValueError('Type4 allocation uses a different population base')
+        type4 = other['type4_no_car_elderly_pop']
+        combined.append(dict(row, type2_car_elderly_pop=row['elderly_pop'] - type4,
+                             type4_no_car_elderly_pop=type4))
+    return combined

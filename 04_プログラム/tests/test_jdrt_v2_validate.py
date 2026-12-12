@@ -1,6 +1,69 @@
 import unittest
 
-from scripts.jdrt_v2_validate import audit_facilities, audit_passengers, indexed
+from scripts.jdrt_v2_validate import (
+    audit_arrival_decisions, audit_background, audit_exit_targets, audit_facilities, audit_fleet,
+    audit_passengers, audit_type4, indexed,
+)
+
+
+class V2AuditCounterexamples(unittest.TestCase):
+    def test_type4_denominator_keeps_pre_start_and_rejects_dropped_people(self):
+        realized = {p: dict(person_type='type4') for p in 'abc'}
+        people = {'a': dict(person_type='type4', status='evacuated_before_start'),
+                  'b': dict(person_type='type4', status='admitted'),
+                  'c': dict(person_type='type4', status='undeparted')}
+        summary = dict(type4_outcomes={'evacuated_before_start': 1, 'admitted': 1, 'left_behind': 1},
+                       type4_denominator=3)
+        self.assertTrue(audit_type4(people, realized, summary))
+        self.assertFalse(audit_type4(people, realized, dict(summary, type4_denominator=2)))
+        self.assertFalse(audit_type4({k: v for k, v in people.items() if k != 'a'}, realized, summary))
+
+    def test_background_conservation_detects_a_lost_vehicle(self):
+        vehicles = {'b1': dict(kind='background', status='arrived'), 'b2': dict(kind='background', status='travelling'),
+                    'b3': dict(kind='background', status='stranded'), 'b4': dict(kind='background', status='stranded')}
+        events = [dict(event='background_departure_requested', vehicle_id=v) for v in ('b1', 'b2', 'b3')]
+        events += [dict(event='background_exited', vehicle_id='b1'), dict(event='actor_removed', actor_id='b3'),
+                   dict(event='background_not_inserted', vehicle_id='b4')]
+        recorded = dict(created=4, scaled=4)
+        self.assertTrue(audit_background(vehicles, events, recorded))
+        self.assertFalse(audit_background(vehicles, events[:-1], recorded))
+        self.assertFalse(audit_background(vehicles, events, dict(created=5, scaled=5)))
+        self.assertFalse(audit_background(dict(vehicles, b2=dict(kind='background', status='arrived')), events, recorded))
+
+    def test_reservation_at_departure_is_rejected(self):
+        decision = dict(event='facility_arrival_decision', time_sec=10, vehicle_id='car', route_index=3, route_length=5)
+        reserve = dict(event='facility_reservation', time_sec=10, vehicle_id='car')
+        self.assertTrue(audit_arrival_decisions([reserve, decision], {'car'}))
+        self.assertFalse(audit_arrival_decisions([reserve, dict(decision, route_index=2)], {'car'}))
+        self.assertFalse(audit_arrival_decisions([dict(reserve, time_sec=0), decision], {'car'}))
+        check = dict(event='facility_arrival_check', time_sec=0, vehicle_id='car')
+        self.assertTrue(audit_arrival_decisions([check, dict(reserve, time_sec=0)], {'car'}))
+        self.assertTrue(audit_arrival_decisions([dict(reserve, vehicle_id='walker')], {'car'}))
+
+    def test_exit_targets_and_fleet_composition(self):
+        events = [dict(event='terminal_reassigned', terminal_id='exit_ok', reason='private_capacity_overflow')]
+        table = {'exit_ok': 'E', 'exit_w': 'W'}
+        self.assertTrue(audit_exit_targets(events, {'exit_ok'}, table))
+        self.assertFalse(audit_exit_targets(events, {'exit_other'}, table))
+        self.assertFalse(audit_exit_targets([dict(events[0], reason='made_up')], {'exit_ok'}, table))
+        k3 = dict(event='terminal_reassigned', terminal_id='exit_ok', reason='directional_exit', direction='E')
+        self.assertTrue(audit_exit_targets([k3], {'exit_ok'}, table))
+        self.assertFalse(audit_exit_targets([dict(k3, direction='W')], {'exit_ok'}, table))
+        fallback = dict(k3, reason='directional_fallback_nearest', direction='N')
+        self.assertTrue(audit_exit_targets([fallback], {'exit_ok'}, table))
+        # A fallback that lands in the drawn direction means a directional exit was open.
+        self.assertFalse(audit_exit_targets([dict(fallback, direction='E')], {'exit_ok'}, table))
+        self.assertFalse(audit_exit_targets([dict(fallback, direction=None)], {'exit_ok'}, table))
+        composition = dict(classes={'wagon': {'seating_capacity': 9}, 'sedan': {'seating_capacity': 4}},
+                           mix={'3': {'wagon': 1, 'sedan': 2}}, capacity_includes_driver=None)
+        vehicles = {'d0': dict(kind='drt', vehicle_class='wagon', passenger_capacity='3'),
+                    'd1': dict(kind='drt', vehicle_class='sedan', passenger_capacity='3'),
+                    'd2': dict(kind='drt', vehicle_class='sedan', passenger_capacity='3')}
+        setting = dict(fleet=3, pool=3)
+        self.assertTrue(audit_fleet(vehicles, setting, composition))
+        self.assertFalse(audit_fleet(dict(vehicles, d2=dict(vehicles['d0'])), setting, composition))
+        self.assertFalse(audit_fleet(vehicles, dict(setting, pool=1), composition))
+        self.assertFalse(audit_fleet({}, setting, composition))
 
 
 class ValidationCounterexamples(unittest.TestCase):

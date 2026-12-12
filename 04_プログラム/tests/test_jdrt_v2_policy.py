@@ -2,9 +2,88 @@ import unittest
 from dataclasses import replace
 
 from scripts.jdrt_v2_policy import (
-    FacilityCapacity, Pickup, add_pickup, departure, merge_closures,
-    priority_order, timed_departures,
+    FacilityCapacity, Pickup, add_pickup, combine_type4, departure, execution_window, fleet_classes,
+    merge_closures, outflow_exit, passenger_seats_bound, primary_outcome, priority_order, scale_background,
+    scale_counts, timed_departures,
 )
+
+
+class OutcomeTests(unittest.TestCase):
+    def test_pre_start_is_its_own_class_and_everything_else_is_left_behind(self):
+        for status in ('admitted', 'boundary_exit', 'evacuated_before_start'):
+            self.assertEqual(primary_outcome(status), status)
+        for status in ('capacity_rejected', 'undeparted', 'time_limit', 'no_route', 'stranded_drt',
+                       'pre_start_excluded'):
+            self.assertEqual(primary_outcome(status), 'left_behind')
+
+
+class ScalingTests(unittest.TestCase):
+    def test_total_is_rounded_half_up_and_ties_follow_input_order(self):
+        self.assertEqual(scale_counts([1, 1, 1], .5), [1, 1, 0])
+        self.assertEqual(sum(scale_counts([3, 7, 11], .8)), 17)
+        self.assertEqual(scale_counts([5, 0], 1), [5, 0])
+        for counts, factor in (([1.5], .5), ([-1], .5), ([1], -.1)):
+            with self.subTest(counts=counts, factor=factor), self.assertRaises(ValueError):
+                scale_counts(counts, factor)
+
+    def test_background_rows_are_scaled_within_each_hour_and_not_mutated(self):
+        rows = [dict(hour_start_sec=0, count=3), dict(hour_start_sec=0, count=3), dict(hour_start_sec=3600, count=5)]
+        scaled = scale_background(rows, .5)
+        self.assertEqual([r['count'] for r in scaled], [2, 1, 3])
+        self.assertEqual([r['registered_count'] for r in scaled], [3, 3, 5])
+        self.assertEqual([r['count'] for r in rows], [3, 3, 5])
+
+
+class ExecutionWindowTests(unittest.TestCase):
+    def test_full_horizon_is_limited_to_fixture_and_legacy_replay(self):
+        self.assertEqual(execution_window('fixture', False, False, 1800, 480), 480)
+        self.assertEqual(execution_window('smoke', True, True, 1800, 21600), 21600)
+        self.assertEqual(execution_window('smoke', False, False, 1800, 21600), 1800)
+        for args in (('smoke', False, True, 1800, 21600), ('smoke', False, False, 21600, 21600),
+                     ('smoke', True, False, 0, 21600), ('fixture', False, True, 1800, 480),
+                     ('core', True, False, 1800, 21600)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                execution_window(*args)
+
+
+class OutflowExitTests(unittest.TestCase):
+    def test_direction_first_then_nearest_eligible_exit(self):
+        searched = []
+
+        def fallback():
+            searched.append(True)
+            return [(900, 'exit_b', ['b']), (300, 'exit_c', ['c'])]
+        directional = [(500, 'exit_z', ['z']), (500, 'exit_a', ['a'])]
+        self.assertEqual(outflow_exit(directional, fallback), ('exit_a', ['a'], 'directional_exit'))
+        self.assertEqual(searched, [])  # no fallback search when the direction has an open exit
+        self.assertEqual(outflow_exit([], fallback), ('exit_c', ['c'], 'directional_fallback_nearest'))
+        self.assertEqual(outflow_exit([], list), ('', [], 'no_eligible_exit'))
+
+
+class FleetTests(unittest.TestCase):
+    def test_mixed_fleet_closes_and_seats_assume_driver_while_open(self):
+        mix = {'7': {'wagon': 3, 'sedan': 4}, '5': {'wagon': 3, 'sedan': 3}}
+        self.assertEqual(fleet_classes(mix, 7), ['wagon'] * 3 + ['sedan'] * 4)
+        self.assertEqual(fleet_classes(mix, 0), [])
+        with self.assertRaises(ValueError):
+            fleet_classes(mix, 5)
+        classes = {'wagon': {'seating_capacity': 9}, 'sedan': {'seating_capacity': 4}}
+        self.assertEqual(passenger_seats_bound(classes, None), {'wagon': 8, 'sedan': 3})
+        self.assertEqual(passenger_seats_bound(classes, False), {'wagon': 9, 'sedan': 4})
+
+
+class PopulationTests(unittest.TestCase):
+    def test_type4_swap_keeps_elderly_and_rejects_other_bases(self):
+        base = [dict(origin_id='o', total_pop=10, elderly_pop=4, type2_car_elderly_pop=3, type4_no_car_elderly_pop=1,
+                     type1_car_non_elderly_pop=5, type3_no_car_non_elderly_pop=1)]
+        other = [dict(base[0], type2_car_elderly_pop=2, type4_no_car_elderly_pop=2, type3_no_car_non_elderly_pop=0)]
+        combined = combine_type4(base, other)
+        self.assertEqual((combined[0]['type2_car_elderly_pop'], combined[0]['type4_no_car_elderly_pop'],
+                          combined[0]['type3_no_car_non_elderly_pop']), (2, 2, 1))
+        self.assertEqual(base[0]['type4_no_car_elderly_pop'], 1)
+        for bad in ([dict(other[0], elderly_pop=5)], [dict(other[0], origin_id='x')], other * 2):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                combine_type4(base, bad)
 
 
 class DepartureTests(unittest.TestCase):
