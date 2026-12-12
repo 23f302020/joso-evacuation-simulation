@@ -1,0 +1,28 @@
+{
+  "series_id": "joso_jdrt_corrected_dynamic_v2",
+  "status": "PENDING_EVIDENCE",
+  "simulation_authorized": false,
+  "settings": {
+    "B0": {"legacy": true,  "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "B1": {"legacy": true,  "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C0": {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C1": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C2": {"legacy": false, "fleet": 8,  "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C3": {"legacy": false, "fleet": 12, "pool": 1, "type4_first": false, "overflow_drt": false},
+    "C4": {"legacy": false, "fleet": 4,  "pool": 3, "type4_first": false, "overflow_drt": false},
+    "C5": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": true,  "overflow_drt": false},
+    "C6": {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": true},
+    "C7": {"legacy": false, "fleet": 4,  "pool": 3, "type4_first": true,  "overflow_drt": true},
+    "C8": {"legacy": false, "fleet": 12, "pool": 3, "type4_first": true,  "overflow_drt": true}
+  },
+  "departure": {"zones": null, "curves": null, "denominator_and_missing_policy": null},
+  "initial_occupancy": null,
+  "administrative_closure_edges": null,
+  "background_routes": null,
+  "background_vehicle_types": null,
+  "figure40_edges": null,
+  "outflow": {"car_fraction": 0.498, "directions": {"N": 11.0, "E": 32.7, "S": 24.4, "W": 20.1}, "accepted_boundary_classification": null},
+  "pool_dwell": null,
+  "fleet_evidence": null,
+  "outside_safety": null
+}
