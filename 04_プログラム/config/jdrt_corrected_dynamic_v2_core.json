@@ -28,13 +28,16 @@
   },
   "user_decisions": {
     "legacy_core_v1_comparison": {
-      "value": null,
+      "value": "compare_invalid_on_mismatch",
+      "decided": "2026-12-14 user: おすすめで (ledger JD-20261214-v2-three-decisions)",
       "allowed": ["compare_invalid_on_mismatch", "not_compared"],
-      "reference_workspace": null,
+      "reference_workspace": "D:/JDRT/corrected_v1_ext/04_プログラム/output/sumo/regions/08211/experiments/jdrt_realtime_choice_corrected_v1",
+      "reference_workspace_note": "Absolute school-PC path (school PC report 2026-12-14: 70 core COMPLETED runs, the 10 B0/B1 references present). The v1 runs live in the corrected_v1_ext worktree, not under the v2 root; the dev PC has no such path, and READY is issued on the school PC only.",
       "question": "B0/B1 core cells: compare the five result tables byte for byte with the v1 corrected core run of the same cell and make the cell INVALID on mismatch, or do not compare (design section 3 item 1, section 5 item 3). reference_workspace names the v1 workspace holding runs/*/manifest.json."
     },
     "boundary_exit_counts_as_success": {
-      "value": null,
+      "value": "separate_class_success_safety_unconfirmed",
+      "decided": "2026-12-14 user: おすすめで (ledger JD-20261214-v2-three-decisions)",
       "must_equal_config_path": "outside_safety.boundary_exit_counts_as_success",
       "question": "Confirm the configured boundary-exit classification as the formally registered one (Registry draft line 115 is null while the configuration holds a value; design section 3 item 1). The value must repeat the configured value; a different decision changes the configuration, not this file."
     }

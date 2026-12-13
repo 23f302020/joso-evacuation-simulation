@@ -238,6 +238,8 @@ class CoreConfigurationTests(unittest.TestCase):
         self.assertNotEqual(cfg['rehearsal']['protocol'], SERIES)
         self.assertNotEqual(cfg['rehearsal']['registration_id'], SERIES)
         self.assertTrue(preflight.test_source_sha256(ROOT, cfg['unit_test_modules']))
-        # The decisions are left for the user: this path never chooses them.
+        # The user decided both on 2026-12-14 (ledger JD-20261214-v2-three-decisions); the code never chooses them.
         self.assertEqual({k: v['value'] for k, v in cfg['user_decisions'].items()},
-                         {'legacy_core_v1_comparison': None, 'boundary_exit_counts_as_success': None})
+                         {'legacy_core_v1_comparison': 'compare_invalid_on_mismatch',
+                          'boundary_exit_counts_as_success': 'separate_class_success_safety_unconfirmed'})
+        self.assertTrue(all(v.get('decided') for v in cfg['user_decisions'].values()))
