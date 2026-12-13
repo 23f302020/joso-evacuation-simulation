@@ -18,3 +18,13 @@
 06_研究結果/jdrt/正規座標別系列_登録準備_20261129/registration_candidate.json -text
 06_研究結果/jdrt/正規座標別系列_登録準備_20261129/review_allocation.py -text
 04_プログラム/scripts/jdrt_corrected_counterexamples.py -text
+
+# 正規座標 v2 の本実験（core）の経路。SHA で縛る設定・記録・正式登録は改行を変換しない（2026-12-14）
+# 注意：v2 設定は git の中が LF、作業ツリーが CRLF。この指定の後、入力と証跡は取り直す（設計 §3 の2）
+04_プログラム/config/jdrt_corrected_dynamic_v2.json -text
+04_プログラム/config/jdrt_corrected_dynamic_v2_core.json -text
+05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md -text
+05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl -text
+06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/** -text
+03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md -text
+03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md -text

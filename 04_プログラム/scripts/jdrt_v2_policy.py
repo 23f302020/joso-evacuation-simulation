@@ -159,7 +159,22 @@ def scale_background(rows, factor):
 
 
 def execution_window(purpose, legacy, full_cohort, smoke_end, duration):
-    """End second of a technical run; full horizons are limited to fixtures and B0/B1 replays."""
+    """End second of a run.
+
+    Technical runs: full horizons are limited to fixtures and B0/B1 replays. A core run always covers the
+    whole registered horizon and takes no short end. A rehearsal (technical practice of the core path,
+    never recordable as research) may stop early or run the whole horizon, but is never a replay.
+    """
+    if purpose == 'core':
+        if full_cohort or smoke_end is not None:
+            raise ValueError('A core run covers the registered horizon only')
+        return duration
+    if purpose == 'rehearsal':
+        if full_cohort:
+            raise ValueError('A rehearsal cannot claim a full-cohort replay')
+        if type(smoke_end) is not int or not 0 < smoke_end <= duration:
+            raise ValueError('Rehearsal end must fall inside the study horizon')
+        return smoke_end
     if purpose == 'fixture':
         if full_cohort:
             raise ValueError('Fixtures cannot claim a full-cohort replay')

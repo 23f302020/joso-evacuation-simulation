@@ -132,3 +132,156 @@ def technical_readiness(binding):
                     figure40_disposition_ledger=v2['figure40_edges'].get('disposition_ledger'),
                     depot_probe=depot, largest_fleet=largest)
     return checks, evidence
+
+
+# --- Additions for the core run path (v2_core実行経路_設計_20261214 §2) ---------------------------------
+
+FORMAL_SCHEMA = 'jdrt_v2_formal_registration_v1'
+UNIT_TEST_PROGRAM = (
+    'import json,sys,unittest\n'
+    'def flatten(s):\n'
+    ' for t in s:\n'
+    '  if isinstance(t,unittest.TestSuite): yield from flatten(t)\n'
+    '  else: yield t.id()\n'
+    's=unittest.defaultTestLoader.loadTestsFromNames(sys.argv[2:])\n'
+    'ids=list(flatten(s))\n'
+    'r=unittest.TextTestRunner(verbosity=2).run(s)\n'
+    'v={"status":"PASS" if r.wasSuccessful() and not r.skipped else "FAIL",'
+    '"tests_run":r.testsRun,"test_ids":ids,"skipped":[(t.id(),x) for t,x in r.skipped],'
+    '"failures":[(t.id(),x) for t,x in r.failures+r.errors]}\n'
+    'open(sys.argv[1],"x",encoding="utf-8").write(json.dumps(v,ensure_ascii=False,indent=2))\n'
+    'sys.exit(0 if v["status"]=="PASS" else 1)\n')
+
+
+def test_source_sha256(root, modules):
+    """SHA of each unit-test source named by module (tests.x -> 04_プログラム/tests/x.py)."""
+    result = {}
+    for module in modules:
+        relative = '04_プログラム/' + module.replace('.', '/') + '.py'
+        path = Path(root) / relative
+        if not path.is_file():
+            raise ValueError('Unit-test source is missing: ' + relative)
+        result[relative] = sha(path)
+    return result
+
+
+def _default_runner(root):
+    def run(modules):
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'unit.json'
+            done = subprocess.run([sys.executable, '-X', 'utf8', '-c', UNIT_TEST_PROGRAM, str(target), *modules],
+                                  cwd=Path(root) / '04_プログラム', capture_output=True, text=True,
+                                  encoding='utf-8', errors='replace')
+            result = _json(target) or {'status': 'FAIL', 'tests_run': 0, 'stderr_tail': done.stderr[-4000:]}
+        return done.returncode, result
+    return run
+
+
+def run_unit_tests(root, modules, runner=None):
+    """Run the named unit tests; PASS only with exit 0, a PASS result and at least one test."""
+    sources = test_source_sha256(root, modules)
+    code, result = (runner or _default_runner(root))(list(modules))
+    passed = code == 0 and result.get('status') == 'PASS' and result.get('tests_run', 0) > 0
+    return dict(result, status='PASS' if passed else 'FAIL', process_exit_code=code, modules=list(modules),
+                test_source_sha256=sources)
+
+
+def storage_reserve(folders, duration, input_sha, *, headroom, margin, free_bytes, remaining_runs):
+    """One-run storage reserve from measured full-horizon runs of the current input only.
+
+    Each source is a completed run whose end equals the study horizon; its folder size (all files) is
+    measured, the largest is multiplied by the headroom factor and the fixed margin is added. Without a
+    measured source the check fails: no size is assumed.
+    """
+    from math import ceil
+    sources = []
+    for folder in folders:
+        for path in sorted(Path(folder).glob('*/manifest.json')):
+            manifest = _json(path)
+            if (not isinstance(manifest, dict) or manifest.get('status') != 'COMPLETED'
+                    or manifest.get('end_sec') != duration or manifest.get('input_manifest_sha256') != input_sha):
+                continue
+            size = sum(p.stat().st_size for p in path.parent.rglob('*') if p.is_file())
+            sources.append(dict(run_id=manifest.get('run_id', path.parent.name), bytes=size,
+                                manifest=path.as_posix(), manifest_sha256=sha(path)))
+    largest = max((s['bytes'] for s in sources), default=0)
+    reserve = ceil(largest * headroom) + margin
+    return dict(status='PASS' if sources and free_bytes >= reserve else 'FAIL', sources=sources,
+                largest_measured_bytes=largest, headroom_factor=headroom, margin_bytes=margin,
+                one_run_reserve_bytes=reserve, free_bytes=free_bytes, remaining_runs=remaining_runs,
+                remaining_projection_bytes=reserve * remaining_runs,
+                all_remaining_projected_fit=free_bytes >= reserve * remaining_runs,
+                policy='rolling_one_run_reserve_rechecked_before_each_start_preserve_all_outputs')
+
+
+def formal_registration_check(root, relative, series_id):
+    """The formal registration record and the SHA of every document it names, as stored now."""
+    root = Path(root).resolve()
+    path = root / relative
+    record = _json(path) if path.is_file() else None
+    problems = []
+    if not isinstance(record, dict):
+        return dict(ok=False, sha256=None, problems=['formal_registration_missing_or_unreadable'])
+    if record.get('schema') != FORMAL_SCHEMA:
+        problems.append('schema')
+    if record.get('series_id') != series_id:
+        problems.append('series_id')
+    if record.get('status') != 'FORMAL':
+        problems.append('status_not_FORMAL')
+    documents = record.get('documents')
+    if not isinstance(documents, dict) or not documents:
+        problems.append('no_documents')
+        documents = {}
+    for name, digest in documents.items():
+        target = (root / name).resolve()
+        if Path(name).is_absolute() or '..' in Path(name).parts or not target.is_relative_to(root):
+            problems.append('document_path:' + name)
+        elif not target.is_file() or sha(target) != digest:
+            problems.append('document_sha:' + name)
+    return dict(ok=not problems, sha256=sha(path), problems=problems, documents=documents)
+
+
+def decisions_check(core_config, v2_config, legacy_cells=(), root=None):
+    """User decisions the core path needs; open ones stay pending and block READY (never chosen here)."""
+    decisions = core_config['user_decisions']
+    pending, problems = [], []
+    legacy = decisions['legacy_core_v1_comparison']
+    if legacy['value'] is None:
+        pending.append('legacy_core_v1_comparison')
+    elif legacy['value'] not in legacy['allowed']:
+        problems.append('legacy_core_v1_comparison:unknown_value')
+    elif legacy['value'] == 'compare_invalid_on_mismatch':
+        if not legacy.get('reference_workspace'):
+            problems.append('legacy_core_v1_comparison:no_reference_workspace')
+        else:
+            from scripts.jdrt_v2_validate import find_v1_reference
+            for keys in legacy_cells:
+                try:
+                    find_v1_reference(Path(root) / legacy['reference_workspace'], keys)
+                except ValueError as error:
+                    problems.append(f"legacy_core_v1_comparison:{keys.get('cell_id', '?')}:{error}")
+    boundary = decisions['boundary_exit_counts_as_success']
+    if boundary['value'] is None:
+        pending.append('boundary_exit_counts_as_success')
+    else:
+        configured = v2_config
+        for part in boundary['must_equal_config_path'].split('.'):
+            configured = configured[part]
+        if boundary['value'] != configured:
+            problems.append('boundary_exit_counts_as_success:differs_from_configuration')
+    return dict(ok=not pending and not problems, pending=pending, problems=problems)
+
+
+LEDGER_BINDING_KEYS = ('parameter_sha256', 'input_manifest_sha256', 'formal_registration_sha256')
+
+
+def ledger_binding_check(rows, current):
+    """Review H1: READY may be (re)issued only when every recorded row has the current inputs, parameters
+    and registration; otherwise one ledger would mix cells run under different settings."""
+    mismatched = [row.get('run_id') for row in rows
+                  if any(row.get(key) != current.get(key) for key in LEDGER_BINDING_KEYS)]
+    return dict(ok=not mismatched, recorded_rows=len(rows), mismatched_rows=mismatched,
+                current={key: current.get(key) for key in LEDGER_BINDING_KEYS})

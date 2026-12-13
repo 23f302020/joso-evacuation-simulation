@@ -12,6 +12,9 @@ stop reason, evidence, time and how far the iteration got are written atomically
 the loop exits. Restart is: a human fixes things outside this program, records ``ack --reason``, and
 starts the parent again. Completion of all registered cells (SP-06 §3.1) produces one
 ``all_complete`` event; analysis is never run here.
+
+``--series v2`` (research) and ``--series rehearsal --plan-id <id>`` (technical only, never a research
+record) run ``v2_core_sequence.py`` instead, with the same stop rules; the default stays the v1 series.
 """
 import argparse
 from datetime import datetime
@@ -30,6 +33,7 @@ import uuid
 import choice_core_sequence as core
 
 SCRIPT = Path(__file__).resolve().parent / 'choice_core_sequence.py'
+V2_SCRIPT = Path(__file__).resolve().parent / 'v2_core_sequence.py'
 PARENT_DIR = 'driver_logs/parent_loop'
 MONITOR_CONFIG = '07_監視システム/config.json'
 WATCH = '07_監視システム/watch.py'
@@ -50,7 +54,10 @@ DETAIL_PATTERNS = (
     ('Reserved startup', 'STARTUP_FAILED'), ('New start did not return', 'STARTUP_FAILED'),
     ('Initial manifest', 'STARTUP_FAILED'), ('ordered next cell', 'STATUS_NOT_READY'),
     ('Registered cell count changed', 'REGISTRATION_CHANGED'), ('Exactly one cell', 'SCOPE_REFUSED'),
-    ('Explicit selected toolchain', 'TOOLCHAIN_ENV_MISSING'), ('Monitor stale_sec', 'MONITOR_CONFIG_INVALID'))
+    ('Explicit selected toolchain', 'TOOLCHAIN_ENV_MISSING'), ('Monitor stale_sec', 'MONITOR_CONFIG_INVALID'),
+    # v2 sequence texts (appended after every v1 pattern, so no v1 message changes its code).
+    ('two-file readback', 'READBACK_MISMATCH'), ('Registered v2 cells', 'REGISTRATION_CHANGED'),
+    ('Series v2 or rehearsal only', 'SCOPE_REFUSED'))
 
 
 class ParentStop(Exception):
@@ -68,6 +75,95 @@ class ParentStop(Exception):
 
 class UsageError(Exception):
     """Invalid invocation or settings; nothing has run, so no stop record is written."""
+
+
+class V1Series:
+    """The registered v1 choice series (default). Delegates to choice_core_sequence at call time."""
+    name, plan_id, readback_suffix = 'v1', None, '_record7_readback.json'
+
+    @property
+    def script(self):
+        return SCRIPT
+
+    @property
+    def holds(self):
+        return core.HOLDS
+
+    def config(self, root):
+        return read_json(Path(root) / core.CONFIG)
+
+    def run_id(self, prefix, number, cfg):
+        return prefix + str(number).zfill(2)
+
+    def evidence(self, loop, sequence_id):
+        return loop.path(core.GOAL) / 'core_sequence_evidence' / sequence_id
+
+    def require_readback(self, proof, cfg, count, ledger):
+        core.require_readback(proof, cfg, count, ledger)
+
+    def sequence_arguments(self):
+        return []
+
+
+class V2Series:
+    """The v2 research series ('v2') or one technical rehearsal plan ('rehearsal').
+
+    Loaded lazily so that the v1 path never imports the v2 modules.
+    """
+    readback_suffix = '_record2_readback.json'
+
+    def __init__(self, name, plan_id):
+        self.name, self.plan_id = name, plan_id
+        self.script = V2_SCRIPT
+
+    @staticmethod
+    def modules():
+        import v2_core_sequence
+        import v2_series
+        return v2_series, v2_core_sequence
+
+    @property
+    def holds(self):
+        return self.modules()[0].HOLDS
+
+    def config(self, root):
+        series, _ = self.modules()
+        try:
+            cfg = series.view(root, self.name, self.plan_id)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise UsageError(f'{self.name} series configuration unavailable: {error}') from None
+        if not cfg.get('cells'):
+            raise UsageError(f'{self.name} series has no registered cells (current READY receipt or plan required)')
+        return cfg
+
+    def run_id(self, prefix, number, cfg):
+        return prefix + str(number).zfill(cfg['run_id_digits'])
+
+    def evidence(self, loop, sequence_id):
+        return loop.workspace / self.modules()[0].EVIDENCE / sequence_id
+
+    def require_readback(self, proof, cfg, count, ledger):
+        self.modules()[1].require_readback(proof, cfg, count, ledger)
+
+    def sequence_arguments(self):
+        return ['--series', self.name, *(['--plan-id', self.plan_id] if self.plan_id else [])]
+
+
+def series_adapter(name, plan_id=None):
+    """v1 (default), v2 (research) or rehearsal (technical, needs a plan ID)."""
+    if name in (None, 'v1'):
+        if plan_id is not None:
+            raise UsageError('--plan-id is only for --series rehearsal')
+        return V1Series()
+    if name == 'v2':
+        if plan_id is not None:
+            raise UsageError('--plan-id is only for --series rehearsal')
+        return V2Series('v2', None)
+    if name == 'rehearsal':
+        if not plan_id:
+            raise UsageError('--series rehearsal requires --plan-id')
+        return V2Series('rehearsal', plan_id)
+    raise UsageError('Unknown series (use v1, v2 or rehearsal): ' + str(name))
 
 
 class ParentLock:
@@ -209,8 +305,8 @@ def check_ledger(rows, cfg):
                          problems=problems, ledger_rows=len(rows))
 
 
-def nonempty_holds(status):
-    return [key for key in core.HOLDS if key not in status or status[key] != []]
+def nonempty_holds(status, holds=None):
+    return [key for key in (core.HOLDS if holds is None else holds) if key not in status or status[key] != []]
 
 
 def sequence_summary(state):
@@ -231,9 +327,11 @@ def sequence_summary(state):
 class ParentLoop:
     def __init__(self, root, prefix, prior_readback=None, settings_path=None, *, monitor_config=None,
                  watch_path=None, runner=None, event_writer=None, monitor_check=None, mail_check=None,
-                 probe=None, clock=None, python=None, completion_status=None, progress_every=0):
+                 probe=None, clock=None, python=None, completion_status=None, progress_every=0,
+                 series=None, plan_id=None):
         self.root = Path(root).resolve()
-        self.cfg = read_json(self.root / core.CONFIG)
+        self.series = series_adapter(series, plan_id)
+        self.cfg = self.series.config(self.root)
         self.workspace = (self.root / self.cfg['workspace']).resolve()
         self.directory = self.workspace / PARENT_DIR
         self.prefix = prefix
@@ -540,7 +638,7 @@ class ParentLoop:
     def check_readback(self, path, count, ledger, code):
         try:
             proof = read_json(path)
-            core.require_readback(proof, self.cfg, count, ledger)
+            self.series.require_readback(proof, self.cfg, count, ledger)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
             raise ParentStop(code, f'Readback does not prove {count} recorded cells: {error}',
                              readback=str(path)) from None
@@ -566,7 +664,7 @@ class ParentLoop:
             raise ParentStop('POST_STATUS_UNAVAILABLE', 'Status output is not a JSON object')
         total = len(self.cfg['cells'])
         expected = self.cfg['cells'][count] if count < total else None
-        holds = nonempty_holds(status)
+        holds = nonempty_holds(status, self.series.holds)
         ready = count == total or (status.get('core_ready') is True and status.get('core_start_available') is True)
         if (holds or status.get('registered_cells') != total or status.get('recorded_cells') != count
                 or status.get('next_cell') != expected or not ready):
@@ -669,7 +767,7 @@ class ParentLoop:
 
     def iterate(self, count, ledger):
         sequence_id = f'{self.session_id}_{count + 1:02d}'
-        run_id = self.prefix + str(count + 1).zfill(2)
+        run_id = self.series.run_id(self.prefix, count + 1, self.cfg)
         cell = self.cfg['cells'][count]
         self.iteration = {'recorded_before': count, 'sequence_id': sequence_id, 'run_id': run_id,
                           'cell_id': cell['cell_id'], 'prior_readback': str(self.readback),
@@ -687,7 +785,7 @@ class ParentLoop:
             raise ParentStop('RUN_ID_IN_USE', 'Next run ID already exists; start again with a new --prefix',
                              paths=used)
         sequence_dirs = [self.workspace / 'driver_logs/core_sequences' / sequence_id,
-                         self.path(core.GOAL) / 'core_sequence_evidence' / sequence_id]
+                         self.series.evidence(self, sequence_id)]
         if any(p.exists() for p in sequence_dirs):
             raise ParentStop('SEQUENCE_ID_IN_USE', 'Sequence ID already exists', sequence_id=sequence_id)
         self.step('ids_checked')
@@ -699,9 +797,9 @@ class ParentLoop:
         logs = self.directory / 'iterations'
         logs.mkdir(parents=True, exist_ok=True)
         stdout, stderr = logs / (sequence_id + '.stdout.log'), logs / (sequence_id + '.stderr.log')
-        argv = [self.python, '-B', '-X', 'utf8', str(SCRIPT), '--project-root', str(self.root),
+        argv = [self.python, '-B', '-X', 'utf8', str(self.series.script), '--project-root', str(self.root),
                 '--sequence-id', sequence_id, '--prefix', self.prefix, '--expected-recorded', str(count),
-                '--max-cells', '1', '--prior-readback', str(self.readback)]
+                '--max-cells', '1', '--prior-readback', str(self.readback), *self.series.sequence_arguments()]
         self.iteration.update(argv=argv, stdout=str(stdout), stderr=str(stderr))
         self.save_state(phase='sequence_running')
         self.step('sequence_launched')
@@ -726,8 +824,7 @@ class ParentLoop:
             raise ParentStop('SEQUENCE_OUTPUT_UNEXPECTED', 'Sequence stdout is not the one-cell completion line',
                              stdout=str(stdout)).with_sequence(summary)
         self.step('stdout_checked')
-        expected_readback = self.path(core.GOAL) / 'core_sequence_evidence' / sequence_id / (
-            run_id + '_record7_readback.json')
+        expected_readback = self.series.evidence(self, sequence_id) / (run_id + self.series.readback_suffix)
         completed = (state or {}).get('completed') or []
         if not (state and state.get('status') == EXPECTED_STDOUT['status'] and state.get('active') is None
                 and state.get('goal_complete') is False and len(completed) == 1
@@ -856,7 +953,7 @@ class ParentLoop:
             if self.prefix is not None:
                 if not re.fullmatch(r'[A-Za-z0-9_-]{1,36}', str(self.prefix)):
                     raise ParentStop('USAGE_ERROR', 'A simple new --prefix is required', **result)
-                run_id = self.prefix + str(count + 1).zfill(2)
+                run_id = self.series.run_id(self.prefix, count + 1, self.cfg)
                 used = [str(p) for p in (self.workspace / 'driver_logs' / (run_id + '.state.json'),
                                          *(self.workspace / name / run_id for name in ('runs', 'smoke', 'technical')))
                         if p.exists()]
@@ -949,7 +1046,7 @@ class ParentLoop:
                              evidence={'error_type': type(error).__name__})
 
 
-def acknowledge(root, stop_id, reason, settings_path=None, clear_settings=False):
+def acknowledge(root, stop_id, reason, settings_path=None, clear_settings=False, series=None, plan_id=None):
     """Record that a human reviewed one stop. Runs nothing and changes no research state.
 
     The only way to change the stored parent settings (review F2) is here, with the same reason:
@@ -963,7 +1060,10 @@ def acknowledge(root, stop_id, reason, settings_path=None, clear_settings=False)
     if settings_path is not None and clear_settings:
         raise ValueError('Give either a new settings file or clear_settings, not both')
     root = Path(root).resolve()
-    cfg = read_json(root / core.CONFIG)
+    try:
+        cfg = series_adapter(series, plan_id).config(root)
+    except UsageError as error:
+        raise ValueError(str(error)) from None
     directory = (root / cfg['workspace']).resolve() / PARENT_DIR
     lock = ParentLock(directory / 'parent.lock')
     try:
@@ -1004,10 +1104,10 @@ def acknowledge(root, stop_id, reason, settings_path=None, clear_settings=False)
         lock.close()
 
 
-def show(root):
+def show(root, series=None, plan_id=None):
     """Read-only view of the parent's own files (never calls the research CLI)."""
     root = Path(root).resolve()
-    cfg = read_json(root / core.CONFIG)
+    cfg = series_adapter(series, plan_id).config(root)
     directory = (root / cfg['workspace']).resolve() / PARENT_DIR
     state = read_json(directory / 'parent_state.json') if (directory / 'parent_state.json').exists() else None
     stops = []
@@ -1024,6 +1124,9 @@ def show(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=core.ROOT)
+    parser.add_argument('--series', choices=('v1', 'v2', 'rehearsal'), default='v1',
+                        help='v1 choice series (default), v2 research series, or a technical rehearsal plan')
+    parser.add_argument('--plan-id', help='Rehearsal plan ID (only with --series rehearsal)')
     sub = parser.add_subparsers(dest='action', required=True)
     run = sub.add_parser('run', help='Advance registered cells one per sequence call until done or stopped')
     run.add_argument('--prefix', required=True, help='New run-ID prefix (run ID = prefix + 2-digit cell number)')
@@ -1047,25 +1150,32 @@ def main():
     pre.add_argument('--settings', type=Path, help='Planned choice_parent_loop_settings_v1 JSON')
     pre.add_argument('--monitor-config', type=Path, help='Monitor config.json (default: 07_監視システム)')
     args = parser.parse_args()
+    series = {'series': args.series, 'plan_id': args.plan_id}
+    if args.action in ('preflight', 'run', 'show'):
+        try:
+            series_adapter(args.series, args.plan_id).config(args.project_root.resolve())
+        except UsageError as error:
+            print(json.dumps({'status': 'USAGE_ERROR', 'error': str(error)}, ensure_ascii=False))
+            sys.exit(EXIT_USAGE)
     if args.action == 'preflight':
         sys.dont_write_bytecode = True  # watch.py is loaded to probe the monitor: leave no __pycache__
         result = ParentLoop(args.project_root, args.prefix, args.prior_readback, args.settings,
-                            monitor_config=args.monitor_config).preflight()
+                            monitor_config=args.monitor_config, **series).preflight()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         sys.exit(0 if result['ready'] else EXIT_STOPPED)
     if args.action == 'run':
         sys.exit(ParentLoop(args.project_root, args.prefix, args.prior_readback, args.settings,
                             monitor_config=args.monitor_config, completion_status=args.completion_status,
-                            progress_every=max(0, args.progress_every)).run())
+                            progress_every=max(0, args.progress_every), **series).run())
     if args.action == 'ack':
         try:
             print(json.dumps(acknowledge(args.project_root, args.stop_id, args.reason, args.settings,
-                                         args.clear_settings), ensure_ascii=False))
+                                         args.clear_settings, **series), ensure_ascii=False))
         except (ValueError, RuntimeError) as error:
             print(json.dumps({'status': 'ACK_REFUSED', 'error': str(error)}, ensure_ascii=False))
             sys.exit(EXIT_USAGE)
         return
-    print(json.dumps(show(args.project_root), ensure_ascii=False, indent=2))
+    print(json.dumps(show(args.project_root, **series), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

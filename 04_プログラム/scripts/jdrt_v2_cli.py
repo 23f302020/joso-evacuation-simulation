@@ -1,7 +1,19 @@
-"""Prepare and exercise the v2 candidate without exposing a core start command."""
+"""Prepare and exercise the v2 candidate; the `core` command runs the core path and its rehearsal.
+
+A core run starts only through `core --series v2 start-next`, which checks the READY receipt, the formal
+registration and the storage reserve first. `core --series rehearsal` practises the same path in its own
+workspace under its own protocol; it is never a research record.
+"""
 import argparse
 import json
 from pathlib import Path
+import shutil
+import sys
+import time
+
+if __package__ in (None, ''):
+    # Started as a script (the detached core executor): make the `scripts` package importable.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from scripts.jdrt_choice_toolchain import resolve_choice_toolchain, load_choice_traci
 from scripts.jdrt_corrected_dynamic_inputs import read_json
@@ -47,9 +59,123 @@ def exit_sensitivity(input_id, report_id, research_root, survey_root, buffers_m)
     return report
 
 
+def core_parser(commands):
+    core = commands.add_parser('core', help='core runs (series v2) and technical rehearsals')
+    core.add_argument('--series', choices=('v2', 'rehearsal'), required=True)
+    core.add_argument('--plan-id')
+    actions = core.add_subparsers(dest='action', required=True)
+    actions.add_parser('status')
+    for name in ('start-next', 'check', 'validate', 'record'):
+        run_id_argument(actions.add_parser(name))
+    execute = actions.add_parser('execute', help=argparse.SUPPRESS)
+    run_id_argument(execute)
+    execute.add_argument('--cell-id', required=True)
+    for name in ('recover', 'reject', 'recover-launch'):
+        sub = actions.add_parser(name)
+        run_id_argument(sub)
+        sub.add_argument('--reason', required=True)
+    journal = actions.add_parser('recover-record')
+    journal.add_argument('--transaction-id', required=True)
+    journal.add_argument('--reason', required=True)
+    actions.add_parser('recover-writer').add_argument('--reason', required=True)
+    plan = actions.add_parser('plan', help='write a new rehearsal plan (series rehearsal only)')
+    run_id_argument(plan, 'input_id')
+    plan.add_argument('--cell-id', action='append', dest='cell_ids')
+    plan.add_argument('--cell-count', type=int)
+    plan.add_argument('--end-sec', type=int)
+
+
+def core_command(args):
+    """One core-path action; every call is appended to the series' operations log."""
+    from scripts import jdrt_v2_core as core
+    from scripts.jdrt_v2_inputs import ROOT
+    cfg = core.load_core_config(ROOT)
+    if args.series == 'v2' and args.plan_id is not None:
+        raise ValueError('The research series takes no rehearsal plan')
+    if args.action == 'plan':
+        if args.series != 'rehearsal':
+            raise ValueError('Plans exist for rehearsals only')
+        binding = load_binding(args.input_id)
+        plan = core.create_plan(ROOT, cfg, args.plan_id, args.input_id, binding.parameters['cells'],
+                                cell_ids=args.cell_ids, cell_count=args.cell_count, end_sec=args.end_sec,
+                                duration=binding.parameters['simulation']['duration_sec'])
+        return dict(status='PLANNED', plan_id=plan['plan_id'], cells=[c['cell_id'] for c in plan['cells']],
+                    end_sec=plan['end_sec'], input_id=plan['input_id'])
+    controller = core.CoreController(core.series_view(ROOT, args.series, args.plan_id, cfg), cfg)
+    start, result = time.monotonic(), None
+    try:
+        action = args.action
+        if action == 'status':
+            result = controller.status(inspect_processes=True, with_ready=True)
+        elif action == 'start-next':
+            result = controller.launch(args.run_id)
+        elif action == 'execute':
+            manifest = controller.execute(args.run_id, args.cell_id)
+            result = {key: manifest.get(key) for key in ('status', 'run_id', 'purpose', 'cell_id')}
+        elif action == 'check':
+            result = controller.check(args.run_id)
+        elif action == 'validate':
+            result = controller.validate(args.run_id)
+        elif action == 'record':
+            result = controller.record(args.run_id)
+        elif action in ('recover', 'reject'):
+            result = controller.recover_run(args.run_id, args.reason, reject=action == 'reject')
+        elif action == 'recover-launch':
+            result = controller.recover_launch(args.run_id, args.reason)
+        elif action == 'recover-record':
+            result = controller.recover_record(args.transaction_id, args.reason)
+        else:
+            result = controller.recover_writer(args.reason)
+    except BaseException as error:
+        result = {'run_id': getattr(args, 'run_id', None), 'error_type': type(error).__name__, 'error': str(error)}
+        raise
+    finally:
+        core.log(controller.workspace, args.action, {'duration_sec': time.monotonic() - start, 'result': result})
+    return result
+
+
+def core_preflight(cfg, binding, pending):
+    """READY conditions added for the core path: unit tests, storage, formal registration, user decisions."""
+    from scripts import jdrt_v2_core as core
+    from scripts import jdrt_v2_preflight as pre
+    from scripts.jdrt_v2_inputs import ROOT
+    from scripts.jdrt_v2_runtime import REHEARSAL_ROOT
+    core_cfg = core.load_core_config(ROOT)
+    simulation = binding.parameters['simulation']
+    unit = pre.run_unit_tests(ROOT, core_cfg['unit_test_modules'])
+    ledger = ROOT / core_cfg['record_files'][1]
+    rows = [json.loads(line) for line in ledger.read_text(encoding='utf-8').splitlines() if line.strip()] \
+        if ledger.exists() else []
+    recorded = len(rows)
+    storage = pre.storage_reserve(
+        [WORKSPACE / 'runs', WORKSPACE / 'smoke', *sorted(REHEARSAL_ROOT.glob('*/runs'))],
+        simulation['duration_sec'], sha(binding.inputs / 'manifest.json'),
+        headroom=core_cfg['storage']['headroom_factor'], margin=core_cfg['storage']['margin_bytes'],
+        free_bytes=shutil.disk_usage(WORKSPACE).free,
+        remaining_runs=len(binding.parameters['cells']) - recorded)
+    formal = pre.formal_registration_check(ROOT, core_cfg['formal_registration'], cfg['series_id'])
+    legacy_cells = [dict(c, end_sec=simulation['duration_sec'], step_sec=simulation['step_sec'])
+                    for c in binding.parameters['cells'] if cfg['settings'][c['setting']]['legacy']]
+    decided = pre.decisions_check(core_cfg, cfg, legacy_cells, ROOT)
+    # Review H1: rows already recorded must share this READY's inputs, parameters and registration.
+    bound = pre.ledger_binding_check(rows, dict(parameter_sha256=sha(CONFIG),
+                                                input_manifest_sha256=sha(binding.inputs / 'manifest.json'),
+                                                formal_registration_sha256=formal['sha256']))
+    checks = {'unit_tests': unit['status'] == 'PASS', 'storage_reserve': storage['status'] == 'PASS',
+              'formal_registration': formal['ok'], 'user_decisions': decided['ok'],
+              'ledger_binding': bound['ok']}
+    identities = dict(core_config_sha256=sha(ROOT / core.CORE_CONFIG), formal_registration_sha256=formal['sha256'],
+                      test_source_sha256=unit['test_source_sha256'])
+    evidence = dict(unit_tests={k: unit.get(k) for k in ('status', 'tests_run', 'process_exit_code', 'failures',
+                                                         'skipped', 'modules')},
+                    storage=storage, formal_registration=formal, user_decisions=decided, ledger_binding=bound)
+    return checks, identities, evidence
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    core_parser(commands)
     build = commands.add_parser('build-inputs')
     build.add_argument('--research-root', type=Path, required=True)
     build.add_argument('--survey-root', type=Path, required=True)
@@ -88,7 +214,9 @@ def main():
     preflight.add_argument('--issue-ready', action='store_true')
     args = parser.parse_args()
     try:
-        if args.command == 'build-inputs':
+        if args.command == 'core':
+            report = core_command(args)
+        elif args.command == 'build-inputs':
             tool = resolve_choice_toolchain(require_manifest=True)
             load_choice_traci(tool)
             folder = checked_directory(WORKSPACE, 'inputs', args.input_id)
@@ -108,7 +236,8 @@ def main():
             binding = load_binding(args.input_id)
             from scripts.jdrt_v2_preflight import technical_readiness
             checks, evidence = technical_readiness(binding)
-            ready = not pending and all(checks.values())
+            core_checks, core_identities, core_evidence = core_preflight(cfg, binding, pending)
+            ready = not pending and all(checks.values()) and all(core_checks.values())
             report = dict(status=('PENDING_EVIDENCE' if pending else 'READY' if ready and args.issue_ready
                                   else 'INCOMPLETE'),
                           ready_checks_all_pass=ready, ready_issued=bool(ready and args.issue_ready),
@@ -119,10 +248,19 @@ def main():
                           required_technical_checks=sorted(checks), technical_checks=checks,
                           # Check 5 may be met by a registered non-comparable disposition, not a comparison pass.
                           figure40_check_met_by=evidence['figure40_check_met_by'],
-                          technical_evidence=evidence)
+                          technical_evidence=evidence,
+                          # Core-path conditions (v2_core実行経路_設計_20261214 §2).
+                          input_id=args.input_id, core_checks=core_checks, **core_identities,
+                          storage=core_evidence['storage'], core_evidence=core_evidence)
             with path.open('x', encoding='utf-8') as stream:
                 json.dump(report, stream, ensure_ascii=False, indent=2)
                 stream.write('\n')
+            if report['ready_issued']:
+                # The receipt every core start checks again; a previous one is kept beside the report.
+                target = WORKSPACE / 'preflight_ready.json'
+                if target.exists():
+                    path.with_suffix('.previous_ready.json').write_bytes(target.read_bytes())
+                target.write_bytes(path.read_bytes())
         else:
             binding = load_binding(args.input_id)
             if args.command in ('validate', 'compare-figure40'):
@@ -156,8 +294,9 @@ def main():
                 report = {key: report[key] for key in ('status', 'run_id', 'purpose', 'summary')}
     except (OSError, ValueError, KeyError, RuntimeError, StopIteration) as error:
         parser.exit(2, f'{type(error).__name__}: {error}\n')
-    print(json.dumps(report, ensure_ascii=False, indent=2))
-    return int(report['status'] in ('INVALID', 'FAILED', 'INCOMPLETE', 'PENDING_EVIDENCE'))
+    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    return int(isinstance(report, dict) and report.get('status') in (
+        'INVALID', 'FAILED', 'INCOMPLETE', 'PENDING_EVIDENCE'))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,49 @@
+{
+  "schema": "jdrt_v2_core_execution_v1",
+  "note": "Operation of the v2 production (core) path only. No research parameter lives here; research values stay in jdrt_corrected_dynamic_v2.json. Design: 05_タスク管理/jdrt/v2_core実行経路_設計_20261214.md",
+  "series_id": "joso_jdrt_corrected_dynamic_v2",
+  "protocol": "joso_jdrt_corrected_dynamic_v2",
+  "registration_id": "joso_jdrt_corrected_dynamic_v2",
+  "workspace": "04_プログラム/output/sumo/regions/08211/experiments/joso_jdrt_corrected_dynamic_v2",
+  "record_files": [
+    "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md",
+    "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl"
+  ],
+  "run_id_digits": 3,
+  "formal_registration": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json",
+  "unit_test_modules": [
+    "tests.test_jdrt_v2_evidence",
+    "tests.test_jdrt_v2_five",
+    "tests.test_jdrt_v2_outside",
+    "tests.test_jdrt_v2_policy",
+    "tests.test_jdrt_v2_validate",
+    "tests.test_jdrt_v2_verify1",
+    "tests.test_jdrt_v2_core",
+    "tests.test_jdrt_v2_core_checks"
+  ],
+  "storage": {
+    "headroom_factor": 4,
+    "margin_bytes": 5368709120,
+    "source": "v1 realtime_choice_cell.storage_proof (4x headroom, 5 GiB margin), applied to measured full-horizon runs instead of scaled smokes (design section 5 item 8)"
+  },
+  "user_decisions": {
+    "legacy_core_v1_comparison": {
+      "value": null,
+      "allowed": ["compare_invalid_on_mismatch", "not_compared"],
+      "reference_workspace": null,
+      "question": "B0/B1 core cells: compare the five result tables byte for byte with the v1 corrected core run of the same cell and make the cell INVALID on mismatch, or do not compare (design section 3 item 1, section 5 item 3). reference_workspace names the v1 workspace holding runs/*/manifest.json."
+    },
+    "boundary_exit_counts_as_success": {
+      "value": null,
+      "must_equal_config_path": "outside_safety.boundary_exit_counts_as_success",
+      "question": "Confirm the configured boundary-exit classification as the formally registered one (Registry draft line 115 is null while the configuration holds a value; design section 3 item 1). The value must repeat the configured value; a different decision changes the configuration, not this file."
+    }
+  },
+  "rehearsal": {
+    "protocol": "joso_jdrt_corrected_dynamic_v2_rehearsal",
+    "registration_id": "joso_jdrt_corrected_dynamic_v2_rehearsal_technical_only",
+    "workspace": "04_プログラム/output/sumo/regions/08211/experiments/joso_jdrt_corrected_dynamic_v2_rehearsal",
+    "default_cell_count": 3,
+    "default_end_sec": 1800
+  }
+}

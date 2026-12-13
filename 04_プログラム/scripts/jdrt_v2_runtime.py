@@ -8,6 +8,9 @@ from scripts.jdrt_corrected_runtime import IMPLEMENTATION as V1_IMPLEMENTATION
 from scripts.jdrt_realtime_choice_inputs import sha
 from scripts.jdrt_v2_inputs import CONFIG, SERIES, WORKSPACE, pending_evidence, planned_cells
 
+# Technical practice of the core path; a sibling of the research workspace, never inside it.
+REHEARSAL_ROOT = WORKSPACE.with_name(SERIES + '_rehearsal')
+
 
 @dataclass(frozen=True)
 class Binding:
@@ -56,6 +59,28 @@ def checked_directory(root, category, name):
     if re.fullmatch(r'[a-zA-Z0-9_-]{1,40}', name) is None:
         raise ValueError('Invalid v2 artifact ID')
     path = root / category / name
-    if path.resolve() != path or not path.is_relative_to(WORKSPACE):
+    if path.resolve() != path or not (path.is_relative_to(WORKSPACE) or path.is_relative_to(REHEARSAL_ROOT)):
         raise ValueError('v2 artifact path escapes its workspace')
     return path
+
+
+def run_folder(purpose, run_id, run_root=None):
+    """The one folder a run of this purpose may use.
+
+    Core runs live in the research workspace under runs/. A rehearsal lives only inside its own plan
+    folder under the separate rehearsal workspace, so it can never be read as a research run.
+    """
+    if purpose == 'rehearsal':
+        if (run_root is None or run_root.resolve() != run_root or run_root.parent != REHEARSAL_ROOT
+                or re.fullmatch(r'[a-zA-Z0-9_-]{1,40}', run_root.name) is None):
+            raise ValueError('A rehearsal run needs its own plan folder in the rehearsal workspace')
+        return checked_directory(run_root, 'runs', run_id)
+    if run_root is not None:
+        raise ValueError('Only rehearsal runs take a plan folder')
+    if purpose == 'core':
+        return checked_directory(WORKSPACE, 'runs', run_id)
+    if purpose == 'smoke':
+        return checked_directory(WORKSPACE, 'smoke', run_id)
+    if purpose == 'fixture':
+        return checked_directory(WORKSPACE, 'technical', run_id) / 'execution'
+    raise ValueError('Unknown v2 run purpose')

@@ -1,0 +1,243 @@
+"""v2 core path: policy window, run folders, preflight additions, adoption rule, line endings."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from scripts import jdrt_v2_preflight as preflight
+from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
+from scripts.jdrt_v2_policy import execution_window
+from scripts.jdrt_v2_runtime import REHEARSAL_ROOT, run_folder
+from scripts.jdrt_v2_validate import core_adoption, find_v1_reference, legacy_comparison_mode
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
+
+
+class CoreWindowTests(unittest.TestCase):
+    def test_core_is_always_the_full_horizon_and_takes_no_short_end(self):
+        for legacy in (True, False):
+            self.assertEqual(execution_window('core', legacy, False, None, 21600), 21600)
+        for args in (('core', False, False, 1800, 21600), ('core', True, True, None, 21600)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                execution_window(*args)
+
+    def test_rehearsal_may_run_short_or_full_but_never_a_replay(self):
+        self.assertEqual(execution_window('rehearsal', False, False, 300, 21600), 300)
+        self.assertEqual(execution_window('rehearsal', True, False, 21600, 21600), 21600)
+        for args in (('rehearsal', False, False, 0, 21600), ('rehearsal', False, False, 21601, 21600),
+                     ('rehearsal', True, True, 300, 21600), ('rehearsal', False, False, None, 21600)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                execution_window(*args)
+
+
+class RunFolderTests(unittest.TestCase):
+    def test_each_purpose_has_its_own_folder(self):
+        self.assertEqual(run_folder('core', 'c001'), WORKSPACE / 'runs' / 'c001')
+        self.assertEqual(run_folder('smoke', 's1'), WORKSPACE / 'smoke' / 's1')
+        self.assertEqual(run_folder('fixture', 'f1'), WORKSPACE / 'technical' / 'f1' / 'execution')
+        self.assertEqual(run_folder('rehearsal', 'x1', REHEARSAL_ROOT / 'p1'), REHEARSAL_ROOT / 'p1' / 'runs' / 'x1')
+
+    def test_rehearsal_folder_must_be_inside_the_rehearsal_root(self):
+        for root in (None, WORKSPACE, ROOT / 'elsewhere'):
+            with self.subTest(root=root), self.assertRaises(ValueError):
+                run_folder('rehearsal', 'x1', root)
+        with self.assertRaises(ValueError):
+            run_folder('core', 'c001', REHEARSAL_ROOT / 'p1')
+        self.assertFalse(REHEARSAL_ROOT.is_relative_to(WORKSPACE))
+
+
+class AdoptionTests(unittest.TestCase):
+    def test_only_a_current_ready_core_pass_without_pending_decision_is_adoptable(self):
+        self.assertEqual(core_adoption('core', 'PASS', True, []), (True, []))
+        self.assertFalse(core_adoption('core', 'INVALID', True, [])[0])
+        self.assertFalse(core_adoption('core', 'PASS', False, [])[0])
+        permitted, reasons = core_adoption('core', 'PASS', True, ['legacy_core_v1_comparison'])
+        self.assertFalse(permitted)
+        self.assertIn('pending_user_decision:legacy_core_v1_comparison', reasons)
+        for purpose in ('rehearsal', 'smoke', 'fixture'):
+            with self.subTest(purpose=purpose):
+                self.assertFalse(core_adoption(purpose, 'PASS', True, [])[0])
+
+    def test_legacy_comparison_follows_the_pending_decision(self):
+        legacy, modern = {'legacy': True}, {'legacy': False}
+        decision = {'legacy_core_v1_comparison': {'value': None}}
+        self.assertEqual(legacy_comparison_mode(decision, legacy), 'pending')
+        self.assertEqual(legacy_comparison_mode(decision, modern), 'not_applicable')
+        decision['legacy_core_v1_comparison']['value'] = 'compare_invalid_on_mismatch'
+        self.assertEqual(legacy_comparison_mode(decision, legacy), 'compare')
+        decision['legacy_core_v1_comparison']['value'] = 'not_compared'
+        self.assertEqual(legacy_comparison_mode(decision, legacy), 'not_compared')
+        decision['legacy_core_v1_comparison']['value'] = 'something_else'
+        with self.assertRaises(ValueError):
+            legacy_comparison_mode(decision, legacy)
+
+
+class ReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.workspace = Path(self.temp.name)
+        self.keys = dict(scenario='R0', destination_policy='facility_first', demand_level=None, seed=42,
+                         end_sec=21600, step_sec=.5)
+
+    def add(self, run_id, **changes):
+        manifest = dict(self.keys, run_id=run_id, purpose='core', status='COMPLETED',
+                        registration_id='joso_jdrt_corrected_dynamic_v1')
+        manifest.update(changes)
+        write(self.workspace / 'runs' / run_id / 'manifest.json', manifest)
+
+    def test_exactly_one_matching_v1_core_run(self):
+        with self.assertRaises(ValueError):
+            find_v1_reference(self.workspace, self.keys)
+        self.add('other_seed', seed=7)
+        self.add('smoke', purpose='smoke')
+        self.add('match')
+        self.assertEqual(find_v1_reference(self.workspace, self.keys), self.workspace / 'runs' / 'match')
+        self.add('twin')
+        with self.assertRaisesRegex(ValueError, 'one'):
+            find_v1_reference(self.workspace, self.keys)
+
+
+class PreflightAdditionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+
+    def full_run(self, folder, size, **changes):
+        manifest = dict(status='COMPLETED', end_sec=21600, input_manifest_sha256='in', run_id=folder.name)
+        manifest.update(changes)
+        write(folder / 'manifest.json', manifest)
+        (folder / 'payload.bin').write_bytes(b'x' * size)
+        return sum(p.stat().st_size for p in folder.rglob('*') if p.is_file())
+
+    def test_storage_reserve_comes_from_measured_full_horizon_runs_only(self):
+        small = self.full_run(self.root / 'smoke/a', 100)
+        large = self.full_run(self.root / 'smoke/b', 400)
+        self.full_run(self.root / 'smoke/short', 10 ** 6, end_sec=1800)
+        self.full_run(self.root / 'smoke/stale', 10 ** 6, input_manifest_sha256='old')
+        self.full_run(self.root / 'smoke/failed', 10 ** 6, status='FAILED')
+        report = preflight.storage_reserve([self.root / 'smoke'], 21600, 'in', headroom=3, margin=7,
+                                           free_bytes=10 ** 9, remaining_runs=5)
+        self.assertEqual(report['status'], 'PASS')
+        self.assertEqual(report['one_run_reserve_bytes'], max(small, large) * 3 + 7)
+        self.assertEqual(sorted(s['run_id'] for s in report['sources']), ['a', 'b'])
+        self.assertEqual(report['remaining_projection_bytes'], report['one_run_reserve_bytes'] * 5)
+        tight = preflight.storage_reserve([self.root / 'smoke'], 21600, 'in', headroom=3, margin=7,
+                                          free_bytes=10, remaining_runs=5)
+        self.assertEqual(tight['status'], 'FAIL')
+        none = preflight.storage_reserve([self.root / 'empty'], 21600, 'in', headroom=3, margin=7,
+                                         free_bytes=10 ** 9, remaining_runs=5)
+        self.assertEqual((none['status'], none['sources']), ('FAIL', []))
+
+    def test_formal_registration_binds_named_documents(self):
+        path = '06/formal.json'
+        self.assertFalse(preflight.formal_registration_check(self.root, path, 's')['ok'])
+        doc = self.root / 'docs/pap.md'
+        doc.parent.mkdir(parents=True)
+        doc.write_bytes(b'pap\r\n')
+        good = dict(schema=preflight.FORMAL_SCHEMA, series_id='s', status='FORMAL',
+                    documents={'docs/pap.md': preflight.sha(doc)})
+        write(self.root / path, good)
+        result = preflight.formal_registration_check(self.root, path, 's')
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['sha256'], preflight.sha(self.root / path))
+        for change in ({'series_id': 'other'}, {'status': 'DRAFT'}, {'documents': {}},
+                       {'documents': {'docs/pap.md': '0' * 64}}, {'documents': {'../x.md': '0' * 64}}):
+            with self.subTest(change=change):
+                write(self.root / path, dict(good, **change))
+                self.assertFalse(preflight.formal_registration_check(self.root, path, 's')['ok'])
+
+    def test_user_decisions_stay_pending_until_set(self):
+        v2cfg = {'outside_safety': {'boundary_exit_counts_as_success': 'configured_value'}}
+        decisions = {'legacy_core_v1_comparison': {'value': None, 'allowed': ['compare_invalid_on_mismatch', 'not_compared'],
+                                                   'reference_workspace': None},
+                     'boundary_exit_counts_as_success': {'value': None,
+                                                         'must_equal_config_path': 'outside_safety.boundary_exit_counts_as_success'}}
+        result = preflight.decisions_check({'user_decisions': decisions}, v2cfg)
+        self.assertFalse(result['ok'])
+        self.assertEqual(sorted(result['pending']), sorted(decisions))
+        decisions['legacy_core_v1_comparison']['value'] = 'compare_invalid_on_mismatch'
+        decisions['boundary_exit_counts_as_success']['value'] = 'a_different_value'
+        result = preflight.decisions_check({'user_decisions': decisions}, v2cfg)
+        self.assertFalse(result['ok'])
+        self.assertTrue(result['problems'])  # comparison without reference, value differs from config
+        decisions['legacy_core_v1_comparison']['value'] = 'not_compared'
+        decisions['boundary_exit_counts_as_success']['value'] = 'configured_value'
+        self.assertTrue(preflight.decisions_check({'user_decisions': decisions}, v2cfg)['ok'])
+
+    def test_ready_is_refused_when_recorded_rows_have_other_inputs_or_parameters(self):
+        """Review H1: a re-issued READY may not mix parameters or inputs into an existing ledger."""
+        current = dict(parameter_sha256='p' * 64, input_manifest_sha256='i' * 64,
+                       formal_registration_sha256='f' * 64)
+        self.assertTrue(preflight.ledger_binding_check([], current)['ok'])
+        rows = [dict(current, run_id='a001'), dict(current, run_id='a002')]
+        self.assertTrue(preflight.ledger_binding_check(rows, current)['ok'])
+        for key in current:
+            with self.subTest(key=key):
+                result = preflight.ledger_binding_check(rows + [dict(current, run_id='a003', **{key: 'x'})], current)
+                self.assertFalse(result['ok'])
+                self.assertEqual(result['mismatched_rows'], ['a003'])
+        unbound = preflight.ledger_binding_check([{'run_id': 'a001'}], current)
+        self.assertEqual((unbound['ok'], unbound['mismatched_rows']), (False, ['a001']))
+
+    def test_unit_tests_bind_their_sources_and_fail_closed(self):
+        tests = self.root / '04_プログラム/tests'
+        tests.mkdir(parents=True)
+        (tests / 'test_a.py').write_text('x = 1\n', encoding='utf-8')
+        sources = preflight.test_source_sha256(self.root, ['tests.test_a'])
+        self.assertEqual(sources, {'04_プログラム/tests/test_a.py': preflight.sha(tests / 'test_a.py')})
+        passed = preflight.run_unit_tests(self.root, ['tests.test_a'],
+                                          runner=lambda modules: (0, {'status': 'PASS', 'tests_run': 3}))
+        self.assertEqual((passed['status'], passed['test_source_sha256']), ('PASS', sources))
+        for runner in (lambda modules: (1, {'status': 'PASS', 'tests_run': 3}),
+                       lambda modules: (0, {'status': 'FAIL', 'tests_run': 3}),
+                       lambda modules: (0, {'status': 'PASS', 'tests_run': 0})):
+            with self.subTest(runner=runner):
+                self.assertEqual(preflight.run_unit_tests(self.root, ['tests.test_a'], runner=runner)['status'], 'FAIL')
+        with self.assertRaises(ValueError):
+            preflight.test_source_sha256(self.root, ['tests.missing'])
+
+
+@unittest.skipUnless(shutil.which('git'), 'git is required to read .gitattributes')
+class LineEndingTests(unittest.TestCase):
+    PATHS = ['04_プログラム/config/jdrt_corrected_dynamic_v2.json',
+             '04_プログラム/config/jdrt_corrected_dynamic_v2_core.json',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl',
+             '06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json',
+             '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md',
+             '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md']
+
+    def test_sha_bound_v2_files_are_never_converted(self):
+        result = subprocess.run(['git', '-c', 'core.quotepath=false', 'check-attr', 'text', '--', *self.PATHS],
+                                cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+        if result.returncode:
+            self.skipTest('not a git work tree')
+        values = dict(line.rsplit(': text: ', 1) for line in result.stdout.splitlines())
+        self.assertEqual(values, {path: 'unset' for path in self.PATHS})
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class CoreConfigurationTests(unittest.TestCase):
+    def test_core_configuration_names_the_runtime_folders_and_existing_tests(self):
+        from scripts.jdrt_v2_core import load_core_config
+        from scripts.jdrt_v2_inputs import SERIES
+        cfg = load_core_config(ROOT)
+        self.assertEqual((cfg['series_id'], cfg['protocol'], cfg['registration_id']), (SERIES,) * 3)
+        self.assertEqual(ROOT / cfg['workspace'], WORKSPACE)
+        self.assertEqual(ROOT / cfg['rehearsal']['workspace'], REHEARSAL_ROOT)
+        self.assertNotEqual(cfg['rehearsal']['protocol'], SERIES)
+        self.assertNotEqual(cfg['rehearsal']['registration_id'], SERIES)
+        self.assertTrue(preflight.test_source_sha256(ROOT, cfg['unit_test_modules']))
+        # The decisions are left for the user: this path never chooses them.
+        self.assertEqual({k: v['value'] for k, v in cfg['user_decisions'].items()},
+                         {'legacy_core_v1_comparison': None, 'boundary_exit_counts_as_success': None})

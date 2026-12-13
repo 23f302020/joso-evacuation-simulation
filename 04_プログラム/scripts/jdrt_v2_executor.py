@@ -17,12 +17,12 @@ from scripts.jdrt.full_run import summarize_sumo_error_log
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha
 from scripts.jdrt_choice_policy import candidate_checks, hash_number, request_transition, unboarded_expired
 from scripts.jdrt_v2_evidence import foot_position, load_for_setting, stop_dwell
-from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
+from scripts.jdrt_v2_inputs import ROOT, SERIES, WORKSPACE
 from scripts.jdrt_v2_policy import (
     FacilityCapacity, Pickup, add_pickup, departure, execution_window, fleet_classes, merge_closures,
     outflow_exit, passenger_seats_bound, pool_hazard_clear, primary_outcome, priority_order, scale_background, timed_departures,
 )
-from scripts.jdrt_v2_runtime import checked_directory
+from scripts.jdrt_v2_runtime import checked_directory, run_folder
 from scripts.jdrt_realtime_choice import (
     FINAL, allocate_arrivals, apply_remaining_route, atomic_json, cancel_vehicle_to_wait, clear_vehicle_stops,
     closure_timing, dispatch_forecast, lane_constrained_car_route, load_graphs,
@@ -34,12 +34,31 @@ from scripts.jdrt_realtime_choice import (
 )
 
 
+# A core run carries a copy of the READY receipt and the formal registration it started under.
+CORE_ATTACHMENTS = ('preflight_ready.json', 'formal_registration.json')
+
+
+def run_directory(purpose, run_id, run_root, protocol, attachments):
+    """Folder of a run, after the identity rules for core and rehearsal runs (pure; no writes)."""
+    if purpose in ('core', 'rehearsal'):
+        if (purpose == 'core') != (protocol == SERIES):
+            raise ValueError('Core runs carry the research protocol; rehearsal runs never do')
+        if purpose == 'core' and set(attachments or {}) != set(CORE_ATTACHMENTS):
+            raise ValueError('A core run needs its READY receipt and formal registration')
+        if purpose == 'rehearsal' and attachments:
+            raise ValueError('A rehearsal run carries no READY receipt or registration')
+        return run_folder(purpose, run_id, run_root)
+    if run_root is not None or attachments:
+        raise ValueError('Only core and rehearsal runs take a plan folder or attachments')
+    return checked_directory(WORKSPACE, 'smoke' if purpose == 'smoke' else 'technical', run_id)
+
+
 def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohort=False,
-        fixture_directory=None):
-    if purpose not in ('smoke', 'fixture'):
-        raise ValueError('Only technical executions are available for the v2 candidate')
+        fixture_directory=None, run_root=None, attachments=None):
+    if purpose not in ('smoke', 'fixture', 'core', 'rehearsal'):
+        raise ValueError('Unknown v2 execution purpose')
     cell = next(item for item in binding.parameters['cells'] if item['cell_id'] == cell_id)
-    run_dir = checked_directory(WORKSPACE, 'smoke' if purpose == 'smoke' else 'technical', run_id)
+    run_dir = run_directory(purpose, run_id, run_root, binding.parameters['protocol'], attachments)
     parameters, directory, input_manifest = binding.parameters, binding.inputs, binding.input_manifest
     parameter_path = binding.parameter_path
     if purpose == 'fixture':
@@ -63,6 +82,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                            parameters['simulation']['duration_sec'])
     if modern and purpose == 'smoke' and input_manifest['pending_evidence']:
         raise ValueError('Registered-style smoke requires supported v2 inputs')
+    if purpose in ('core', 'rehearsal') and input_manifest['pending_evidence']:
+        raise ValueError('Core and rehearsal runs require inputs without pending evidence')
     parameters = dict(parameters, operation=dict(
         parameters['operation'], fleet_count=setting['fleet'],
         passenger_capacity=(setting['pool'] if modern else parameters['operation']['passenger_capacity'])))
@@ -92,6 +113,10 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             or native_contract['emergency_warning_threshold'] != 1.):
         raise ValueError('Unsupported native diagnostic observation contract')
     run_dir.mkdir(parents=True, exist_ok=False)
+    attached = {}
+    for name, source in sorted((attachments or {}).items()):
+        (run_dir / name).write_bytes(Path(source).read_bytes())
+        attached[name.replace('.json', '_sha256')] = sha(run_dir / name)
     scenario, seed = cell['scenario'], cell['seed']
     manifest = {'protocol': parameters['protocol'], 'registration_id': parameters['registration_id'],
                 'native_diagnostic_observation_contract': parameters['native_diagnostic_observation_contract'],
@@ -105,7 +130,9 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 'end_sec': end, 'step_sec': parameters['simulation']['step_sec'],
                 'snapshot_sec': parameters['simulation']['snapshot_sec'],
                 'operation_variant': setting, 'research_adoption_permitted': False,
-                'full_cohort_technical_replay': full_cohort}
+                'full_cohort_technical_replay': full_cohort, **attached}
+    if purpose == 'rehearsal':
+        manifest['rehearsal_plan_id'] = run_dir.parent.parent.name
     if purpose == 'fixture':
         manifest.update(research_adoption_permitted=False, fixture_case=input_manifest['fixture_case'])
     atomic_json(run_dir / 'manifest.json', manifest)

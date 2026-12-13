@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from scripts.jdrt_corrected_dynamic_inputs import read_json, verify_shas
@@ -19,7 +20,7 @@ from scripts.jdrt_v2_background import conserved as sampler_conserved, sampler_f
 from scripts.jdrt_v2_evidence import FILES as EVIDENCE_FILES, split_background, start_closed_edges
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
 from scripts.jdrt_v2_policy import fleet_classes, passenger_seats_bound, pool_hazard_clear, primary_outcome
-from scripts.jdrt_v2_runtime import checked_directory
+from scripts.jdrt_v2_runtime import checked_directory, run_folder
 
 
 RESULTS = ('common_realization.csv', 'person_results.csv', 'request_results.csv',
@@ -295,9 +296,62 @@ def audit_fleet(vehicles, setting, composition):
                     for row in drt))
 
 
+V1_REGISTRATION = 'joso_jdrt_corrected_dynamic_v1'
+REFERENCE_KEYS = ('scenario', 'destination_policy', 'demand_level', 'seed', 'end_sec', 'step_sec')
+CORE_ATTACHMENTS = ('preflight_ready.json', 'formal_registration.json')
+
+
+def legacy_comparison_mode(decisions, setting):
+    """How a B0/B1 core run is compared with v1, as the user decided (never chosen here).
+
+    'pending' while the decision is open; a run with a pending decision is never adoptable.
+    """
+    if not setting['legacy']:
+        return 'not_applicable'
+    value = decisions['legacy_core_v1_comparison']['value']
+    if value is None:
+        return 'pending'
+    if value == 'compare_invalid_on_mismatch':
+        return 'compare'
+    if value == 'not_compared':
+        return 'not_compared'
+    raise ValueError('Unknown legacy comparison decision: ' + str(value))
+
+
+def find_v1_reference(workspace, keys):
+    """The single completed v1 core run of the same cell and horizon in a v1 workspace."""
+    matches = []
+    for path in sorted(Path(workspace).glob('runs/*/manifest.json')):
+        parent = read_json(path)
+        if (parent.get('registration_id') == V1_REGISTRATION and parent.get('purpose') == 'core'
+                and parent.get('status') == 'COMPLETED' and all(parent.get(k) == keys[k] for k in REFERENCE_KEYS)):
+            matches.append(path.parent)
+    if len(matches) != 1:
+        raise ValueError(f'Expected exactly one matching v1 core run, found {len(matches)}')
+    return matches[0]
+
+
+def core_adoption(purpose, status, ready_current, pending_decisions):
+    """Whether a validated run may enter the research record, and why not.
+
+    Only a core PASS made under the current READY and formal registration, with no open user decision,
+    is adoptable. Rehearsal, smoke and fixture runs never are.
+    """
+    reasons = []
+    if purpose != 'core':
+        reasons.append('not_a_core_run')
+    if status != 'PASS':
+        reasons.append('validation_not_pass')
+    if not ready_current:
+        reasons.append('ready_or_registration_not_current')
+    reasons += ['pending_user_decision:' + name for name in pending_decisions]
+    return not reasons, reasons
+
+
 def reference_comparison(folder, manifest, reference):
     parent = read_json(reference / 'manifest.json')
-    if (not manifest['operation_variant']['legacy'] or not manifest['full_cohort_technical_replay']
+    replay = manifest['full_cohort_technical_replay'] or manifest['purpose'] == 'core'
+    if (not manifest['operation_variant']['legacy'] or not replay
             or parent['registration_id'] != 'joso_jdrt_corrected_dynamic_v1'
             or parent['status'] != 'COMPLETED' or parent.get('purpose') != 'core'
             or any(parent[key] != manifest[key] for key in (
@@ -406,19 +460,28 @@ def compare_figure40(binding, run_id):
                 excluded_edges=figure.get('excluded_edges', []), sites=results)
 
 
-def validate_run(binding, run_id, purpose, reference=None):
+def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, core_context=None):
+    """Read-only checks of one run.
+
+    core_context (core runs only): ready_verified, ready_sha256 and formal_registration_sha256 of the
+    current READY receipt and registration, decisions (user_decisions of the core configuration),
+    pending_decisions and the v1 reference workspace, if any.
+    """
     # JD-20261213-v2-verify1 item 5: the braking rule binds the native build through the toolchain manifest
     # named by this variable; without it every braking warning would silently stay unclassified.
     if not os.environ.get(MANIFEST_ENV):
         raise ValueError(f'{MANIFEST_ENV} must name the toolchain manifest of the run before validation')
-    folder = checked_directory(WORKSPACE, 'smoke' if purpose == 'smoke' else 'technical', run_id)
-    if purpose == 'fixture':
-        folder /= 'execution'
+    if (purpose == 'core') != (core_context is not None):
+        raise ValueError('Core validation needs the current READY context, and only core takes it')
+    folder = run_folder(purpose, run_id, run_root)
     manifest = read_json(folder / 'manifest.json')
     report = dict(status='INVALID', run_id=run_id, purpose=purpose, research_adoption_permitted=False,
                   manifest_sha256=sha(folder / 'manifest.json'))
+    if purpose in ('core', 'rehearsal'):
+        report['core_adoption_permitted'] = False
     if manifest['status'] != 'COMPLETED':
         return dict(report, execution_status=manifest['status'])
+    outputs = REQUIRED | (set(CORE_ATTACHMENTS) if purpose == 'core' else set())
     inputs = ROOT / manifest['input_directory']
     parameter = ROOT / manifest['parameter_path']
     expected_inputs = folder.parent / 'fixture_inputs' if purpose == 'fixture' else binding.inputs
@@ -431,8 +494,9 @@ def validate_run(binding, run_id, purpose, reference=None):
             or manifest['research_adoption_permitted'] is not False
             or manifest['run_id'] != run_id or manifest['purpose'] != purpose
             or manifest['runtime_sha256']['toolchain_manifest_sha256'] != binding.input_manifest['toolchain_manifest_sha256']
-            or REQUIRED != set(manifest['output_sha256'])
-            or REQUIRED | {'manifest.json'} != {p.name for p in folder.iterdir() if p.is_file()}
+            or manifest['protocol'] != binding.parameters['protocol']
+            or outputs != set(manifest['output_sha256'])
+            or outputs | {'manifest.json'} != {p.name for p in folder.iterdir() if p.is_file()}
             or manifest['implementation_sha256'] != manifest['implementation_archive_sha256']):
         raise ValueError('Run manifest, output set, toolchain or input binding mismatch')
     verify_shas(inputs, source['artifacts'])
@@ -709,9 +773,39 @@ def validate_run(binding, run_id, purpose, reference=None):
                 and e.get('reason') == 'drt_capacity_overflow' for e in events) and any(
                 kinds[e['vehicle_id']] == 'drt' for e in decided)
     if reference is not None:
+        if purpose == 'core':
+            raise ValueError('A core run takes its v1 reference from the registered decision only')
         comparison = reference_comparison(folder, manifest, reference)
         checks['v1_replay'] = comparison['same_toolchain'] and all(comparison['table_byte_equality'].values())
         report['v1_comparison'] = comparison
+    pending = []
+    if purpose == 'core':
+        context = core_context
+        checks['core_full_horizon'] = manifest['end_sec'] == cfg['simulation']['duration_sec']
+        archived = {name: sha(folder / name) for name in CORE_ATTACHMENTS}
+        # The copies made at start must be the READY receipt and registration that hold now.
+        ready_current = (context.get('ready_verified') is True
+                         and archived['preflight_ready.json'] == manifest.get('preflight_ready_sha256')
+                         == context.get('ready_sha256')
+                         and archived['formal_registration.json'] == manifest.get('formal_registration_sha256')
+                         == context.get('formal_registration_sha256'))
+        checks['ready_and_registration_current'] = ready_current
+        pending = list(context.get('pending_decisions', []))
+        mode = legacy_comparison_mode(context['decisions'], setting)
+        report['legacy_comparison_mode'] = mode
+        if mode == 'compare':
+            workspace = context.get('reference_workspace')
+            if not workspace:
+                raise ValueError('Comparison with v1 was decided but no v1 workspace is registered')
+            comparison = reference_comparison(folder, manifest, find_v1_reference(
+                ROOT / workspace, {k: manifest[k] for k in REFERENCE_KEYS}))
+            checks['v1_core_comparison'] = comparison['same_toolchain'] and all(
+                comparison['table_byte_equality'].values())
+            report['v1_comparison'] = comparison
+        elif mode == 'pending' and 'legacy_core_v1_comparison' not in pending:
+            pending.append('legacy_core_v1_comparison')
+    if purpose == 'rehearsal':
+        checks['rehearsal_within_horizon'] = 0 < manifest['end_sec'] <= cfg['simulation']['duration_sec']
     if not setting['legacy']:
         # Also gated above (`arrival_without_decision_zero`).
         report['arrival_without_decision'] = census_state['counts']['arrival_without_decision']
@@ -719,6 +813,13 @@ def validate_run(binding, run_id, purpose, reference=None):
     report.update(status='PASS' if all(checks.values()) else 'INVALID', checks=checks,
                   observed_simultaneous_depot_parking=simultaneous, vehicle_counts=dict(counts),
                   maximum_onboard=max(maximum.values(), default=0))
+    if purpose == 'core':
+        permitted, reasons = core_adoption(purpose, report['status'], checks['ready_and_registration_current'],
+                                           sorted(set(pending)))
+        report.update(core_adoption_permitted=permitted, core_adoption_blockers=reasons)
+    elif purpose == 'rehearsal':
+        report.update(core_adoption_permitted=False, research_record_permitted=False,
+                      core_adoption_blockers=['rehearsal_is_technical_only'])
     return report
 
 
