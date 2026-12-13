@@ -1,0 +1,326 @@
+"""v1's actor-stream audit (`audit_actor_stream`, 10 checks) on v2 runs (JD-20261213-v2-verify1 item 4).
+
+The body is v1's function (jdrt_realtime_choice_validate.py) copied unchanged except where marked
+`# V2:`. The differences are the v2 behaviours that v1 never produced:
+  1. background cars start and reroute with their own events (background_departure_requested /
+     background_reroute) and carry no crew;
+  2. a private car that ends at an exit by an overflow decision is stopped and removed by the
+     controller, so its native arrival is the controller step itself (person arrival = tripinfo
+     arrival), not the next step as for a native arrival; its last frame is in that same step, so its
+     arrival tail is zero and may be negative only by the rounding of tripinfo arrivalPos;
+  3. pooled DRT (P): boarding adds a member instead of replacing the single member, a pooled pickup
+     (pool_pickup_added) makes the new rider the active person, a delivery route makes the first
+     member active, a cancellation clears only the active person, and alighting removes members.
+Every other condition, tolerance and check name is v1's.
+"""
+from collections import Counter, defaultdict
+from decimal import Decimal
+import json
+import math
+import re
+import xml.etree.ElementTree as ET
+
+from scripts.jdrt_realtime_choice_validate import (
+    NATIVE_BRAKING_PATTERN, ROOT, arrival_tail_distance, internal_pedestrian_stop, native_arrival_topology,
+    rows, squeeze_contract_present, stream_rows, walk_position_receipts,
+)
+
+
+def audit_actor_stream(folder, manifest, cfg, events):
+    """Single-pass actor cadence, membership, integral, route-index and VKT checks."""
+    events = [v2_event(e) for e in events]  # V2: difference 1 (background start and reroute)
+    controller_arrivals = controller_arrival_ids(events)  # V2: 2
+    onboard = defaultdict(list)  # V2: difference 3 (boarding order of pooled riders)
+    inputs = ROOT / manifest['input_directory']
+    people = {r['person_id']: r for r in rows(folder / 'person_results.csv')}
+    vehicles = {r['vehicle_id']: r for r in rows(folder / 'vehicle_results.csv')}
+    input_manifest = json.loads((inputs / 'manifest.json').read_text(encoding='utf-8'))
+    crews = defaultdict(list)
+    for pid, p in people.items():
+        if p['initial_mode'] == 'car':
+            crews[p['vehicle_id']].append(pid)
+    expected_members = {vid: set(crews[vid]) for vid in vehicles}
+    active_person = {vid: '' for vid in vehicles}
+    reentry_expected = {vid: False for vid in vehicles}
+    routes = defaultdict(dict)
+    for vid, v in vehicles.items():
+        if v['kind'] == 'drt':
+            routes[vid][0] = [input_manifest['depot_edge']]
+    starts = {vid: 0. for vid, v in vehicles.items() if v['kind'] == 'drt'}
+    ends, removal_times = {}, set()
+    reroute_events = defaultdict(list)
+    for e in events:
+        if e['event'] == 'private_departure_requested':
+            starts[e['vehicle_id']] = e['time_sec']
+        elif e['event'] == 'walk_departure':
+            starts[e['person_id']] = e['time_sec']
+        elif e['event'] == 'actor_removed':
+            ends[e['actor_id']] = e['time_sec']
+            removal_times.add((e['actor_id'], e['time_sec']))
+        elif e['event'] == 'walk_plan' and e['stage'] == 'reroute':
+            reroute_events[(e['person_id'], e['time_sec'])].append(e)
+    trips_list = [r.attrib for r in ET.parse(folder / 'tripinfo.xml').getroot().findall('tripinfo')]
+    trips = {r['id']: r for r in trips_list}
+    for vid, v in vehicles.items():
+        if v['status'] == 'arrived':
+            # Native vehicle tripinfo uses the start of its final movement step;
+            # the controller receives its arrived ID after that step finishes.
+            ends[vid] = float(trips[vid]['arrival'])
+    for pid, p in people.items():
+        if p['mode'] == 'walk' and p['arrival_sec'] != '':
+            ends[pid] = float(p['arrival_sec']) - manifest['step_sec']
+    errors, examples = Counter(), defaultdict(list)
+
+    def fail(name, detail):
+        errors[name] += 1
+        if len(examples[name]) < 10:
+            examples[name].append(detail)
+
+    if len(trips) != len(trips_list) or set(trips) - set(vehicles):
+        fail('backend_vkt', 'duplicate/unknown tripinfo vehicle')
+    for vid, v in vehicles.items():
+        if v['status'] == 'arrived':
+            # V2: difference 2 -- a controller-removed overflow arrival ends in the controller step itself.
+            expected = float(trips[vid]['arrival']) + (0 if vid in controller_arrivals else manifest['step_sec'])
+            if any(people[pid]['arrival_sec'] == '' or float(people[pid]['arrival_sec']) != expected for pid in crews[vid]):
+                fail('actor_arrival_clock', [vid, 'native_final_step/controller_arrival'])
+    hazard = {(r['edge_id'], r['mode']): float(r['closure_sec']) for r in rows(inputs / 'hazard.csv') if r['closure_sec'] != ''}
+    person_states = {pid: 'not_ready' for pid in people}
+    last_actor, last_vehicle, removal_observations = {}, {}, {}
+    braking_targets, braking_observations = defaultdict(set), defaultdict(list)
+    for line in (folder / 'sumo_errors.log').read_text(encoding='utf-8').splitlines():
+        match = re.fullmatch(NATIVE_BRAKING_PATTERN, line)
+        if match:
+            at = float(match[6])
+            braking_targets[match[1]].update((at-manifest['step_sec'], at, at+manifest['step_sec']))
+    counts, states = Counter(), Counter()
+    integral, distance, empty = defaultdict(float), defaultdict(float), defaultdict(float)
+    ever_valid = set()
+    v7_pedestrian_gate = squeeze_contract_present(manifest)
+    current_stops, longest_stops = {}, {}
+    cursor, last_time, frame_actors, frame_members, actor_rows = 0, -1, set(), set(), 0
+    for row in stream_rows(folder / 'actor_observations.csv.gz'):
+        actor_rows += 1
+        now, actor, kind = float(row['time_sec']), row['actor_id'], row['kind']
+        if now in braking_targets.get(actor, ()):
+            braking_observations[actor].append(dict(row))
+        if not math.isfinite(now) or now <= 0 or now > manifest['end_sec'] or now % manifest['step_sec']:
+            raise ValueError('Actor row outside step grid')
+        if now < last_time:
+            fail('actor_grid_completeness', [now, 'unordered'])
+        if now != last_time:
+            last_time, frame_actors, frame_members = now, set(), set()
+            while cursor < len(events) and events[cursor]['time_sec'] < now:
+                e = events[cursor]
+                cursor += 1
+                vid, pid = e.get('vehicle_id'), e.get('person_id')
+                if e['event'] in ('private_departure_requested', 'private_reroute', 'drt_route', 'cancel_wait_route'):
+                    routes[vid][e['route_version']] = e['route']
+                if e['event'] == 'drt_route':
+                    reentry_expected[vid] = e['reentry_expected']
+                elif e['event'] == 'vehicle_reentry_observed':
+                    reentry_expected[vid] = False
+                if e['event'] == 'person_state':
+                    person_states[pid] = e['after']
+                if vid in vehicles:
+                    # V2: difference 3 (pooled DRT); with a single rider this is v1's rule.
+                    if e['event'] in ('request_accepted', 'pool_pickup_added'):
+                        active_person[vid] = pid
+                    elif e['event'] == 'drt_boarded':
+                        onboard[vid].append(pid)
+                        expected_members[vid] = set(onboard[vid])
+                    elif e['event'] == 'drt_route' and onboard[vid]:
+                        active_person[vid] = onboard[vid][0]
+                    elif e['event'] == 'request_cancelled':
+                        active_person[vid] = ''
+                        expected_members[vid] = set(onboard[vid])
+                    elif e['event'] == 'drt_alighted':
+                        if pid in onboard[vid]:
+                            onboard[vid].remove(pid)
+                        if e.get('onboard_count', 0) == 0:
+                            onboard[vid] = []
+                        expected_members[vid] = set(onboard[vid])
+                        if not onboard[vid]:
+                            active_person[vid] = ''
+        if actor in frame_actors or row['phase'] != 'after_step_before_control':
+            fail('actor_phase_unique_membership', [now, actor, 'duplicate/phase'])
+        frame_actors.add(actor)
+        members = json.loads(row['members'])
+        if len(set(members)) != len(members) or frame_members.intersection(members) or set(members) - people.keys():
+            fail('actor_phase_unique_membership', [now, actor, 'overlapping/unknown_members'])
+        frame_members.update(members)
+        if actor not in starts or now < starts[actor] + manifest['step_sec'] or now > ends.get(actor, manifest['end_sec']):
+            fail('actor_grid_completeness', [now, actor, 'outside_lifetime'])
+        previous = last_actor.get(actor)
+        if (actor, now) in removal_times:
+            removal_observations[actor] = {key: row[key] for key in (
+                'time_sec', 'road_id', 'observation_kind', 'reentry_source_edge', 'status', 'stop_state')}
+        if previous and now != float(previous['time_sec']) + manifest['step_sec']:
+            fail('actor_grid_completeness', [now, actor, 'missing_step'])
+        counts[actor] += 1
+        state = row['observation_kind']
+        states[state] += 1
+        if state not in ('onroad', 'parked', 'departure_pending', 'reentry_pending'):
+            fail('actor_observation_state', [now, actor, state])
+        speed = float(row['speed_mps'])
+        edge = row['road_id']
+        if kind == 'walk':
+            maximum = cfg['population']['walk_mps'][people[actor]['person_type']]
+            if (members != [actor] or person_states[actor] != row['status'] or row['status'] != 'travelling_walk' or state != 'onroad'
+                    or not math.isfinite(speed) or not 0 <= speed <= maximum + 1e-6):
+                fail('actor_walk_integral_and_speed', [now, actor])
+            if v7_pedestrian_gate:
+                stop = internal_pedestrian_stop(edge, speed, row['status'], now, manifest['step_sec'],
+                                                current_stops.get(actor))
+                if stop is None:
+                    current_stops.pop(actor, None)
+                else:
+                    current_stops[actor] = stop
+                    if stop['duration_sec'] > longest_stops.get(actor, {}).get('duration_sec', 0):
+                        longest_stops[actor] = stop
+                    if now == manifest['end_sec']:
+                        fail('no_terminal_internal_pedestrian_stop', [actor, edge, now])
+            integral[actor] += speed * manifest['step_sec']
+            if previous and (actor, float(previous['time_sec'])) in reroute_events:
+                replans = reroute_events[(actor, float(previous['time_sec']))]
+                # Native striping reports longitudinal speed and moves laterally
+                # separately. The next-step XY norm is not that speed integral.
+                if len(replans) != 1 or not walk_position_receipts(replans[0], previous):
+                    fail('reroute_position_continuity', [now, actor, 'same-call native receipts'])
+        elif actor in vehicles and kind == vehicles[actor]['kind']:
+            if not math.isfinite(float(row['decel_mps2'])) or float(row['decel_mps2']) <= 0:
+                fail('actor_observation_state', [now, actor, 'invalid_deceleration'])
+            emergency = float(row.get('emergency_decel_mps2', 'nan'))
+            if not math.isfinite(emergency) or emergency < float(row['decel_mps2']):
+                fail('actor_observation_state', [now, actor, 'invalid_or_missing_emergency_deceleration'])
+            if set(members) != expected_members[actor] or row['active_person'] != active_person[actor]:
+                fail('actor_phase_unique_membership', [now, actor, 'control_membership'])
+            version = int(row['route_version'])
+            path = routes[actor].get(version, [])
+            if not path:
+                fail('actor_route_index', [now, actor, 'unknown_version'])
+            if state == 'departure_pending':
+                if actor in ever_valid or version != 0:
+                    fail('actor_observation_state', [now, actor, 'late_departure_pending'])
+            else:
+                if state == 'reentry_pending' and not reentry_expected[actor]:
+                    fail('actor_observation_state', [now, actor, 'unexplained_reentry'])
+                value = float(row['distance_m'])
+                if math.isfinite(value) and value >= 0:
+                    increment = value - distance[actor]
+                    if increment < -1e-8:
+                        fail('actor_vehicle_distances', [now, actor, 'odometer_decrease'])
+                    distance[actor] = max(value, distance[actor])
+                    if not members:
+                        empty[actor] += max(0, increment)
+                    last_vehicle[actor] = row
+                elif state != 'reentry_pending':
+                    fail('actor_vehicle_distances', [now, actor, 'invalid_odometer'])
+                if state == 'onroad':
+                    ever_valid.add(actor)
+                    index = int(row['route_index'])
+                    if not 0 <= index < len(path) or (not edge.startswith(':') and path[index] != edge):
+                        fail('actor_route_index', [now, actor, version, index])
+                    if not math.isfinite(speed) or speed < 0:
+                        fail('actor_observation_state', [now, actor, 'invalid_onroad_speed'])
+                if bool(int(row['stop_state']) & 2) != (state == 'parked'):
+                    fail('actor_observation_state', [now, actor, 'parking_bit'])
+        else:
+            fail('actor_observation_state', [now, actor, 'unknown_kind_or_id'])
+        if state == 'onroad' and not all(math.isfinite(float(row[field])) for field in ('x', 'y', 'lane_position_m')):
+            fail('actor_observation_state', [now, actor, 'invalid_position'])
+        physical = 'pedestrian' if kind == 'walk' else 'passenger'
+        if edge and not edge.startswith(':') and now >= hazard.get((edge, physical), math.inf):
+            fail('actor_closed_external_edge', [now, actor, edge])
+        last_actor[actor] = row
+    for actor, start in starts.items():
+        expected = max(0, round((ends.get(actor, manifest['end_sec']) - start) / manifest['step_sec']))
+        if counts[actor] != expected:
+            fail('actor_grid_completeness', [actor, counts[actor], expected])
+    for pid, p in people.items():
+        if (not math.isclose(float(p['walk_speed_integral_m']), integral[pid], rel_tol=0, abs_tol=1e-7)
+                or integral[pid] > cfg['population']['walk_limit_m'] + 1e-7):
+            fail('actor_walk_integral_and_speed', pid)
+    vkt, arrival_topology = {}, None
+    for vid, v in vehicles.items():
+        if (not math.isclose(float(v['observed_distance_m']), distance[vid], rel_tol=0, abs_tol=1e-7)
+                or not math.isclose(float(v['observed_empty_distance_m']), empty[vid], rel_tol=0, abs_tol=1e-7)):
+            fail('actor_vehicle_distances', vid)
+        if vid not in trips:
+            if distance[vid] != 0 or v['distance_m'] != '':
+                fail('backend_vkt', [vid, 'trip_missing'])
+            continue
+        trip, last = trips[vid], last_vehicle.get(vid)
+        if last is None:
+            fail('backend_vkt', [vid, 'no_distance_observation'])
+            continue
+        tail = 0
+        tail_proof = None
+        if v['status'] == 'arrived':
+            path = routes[vid][int(last['route_version'])]
+            if last['road_id'] != path[-1] or int(last['route_index']) != len(path) - 1:
+                if arrival_topology is None:
+                    arrival_topology = native_arrival_topology(ET.parse(inputs / 'bounded.net.xml').getroot())
+                try:
+                    tail_proof = arrival_tail_distance(*arrival_topology, path, last, trip)
+                    tail = tail_proof['distance_m']
+                except ValueError as error:
+                    fail('backend_vkt', [vid, 'arrival_tail_not_provable', str(error)])
+                    continue
+            else:
+                tail = float(trip['arrivalPos']) - float(last['lane_position_m'])
+            # V2: difference 2 -- a controller-removed car is last seen in its removal step, so its tail is zero
+            # up to the rounding of tripinfo arrivalPos; only that rounding may make it negative.
+            same_step = vid in controller_arrivals and float(last['time_sec']) == float(trip['arrival'])
+            if not arrival_tail_accepted(tail, same_step, trip['arrivalPos']):
+                fail('backend_vkt', [vid, 'negative_tail'])
+        quanta = [float(Decimal(1).scaleb(Decimal(trip[k]).as_tuple().exponent)) for k in ('arrivalPos', 'routeLength')]
+        tolerance = .5 * sum(quanta) + 1e-7
+        residual = float(trip['routeLength']) - distance[vid] - tail
+        vkt[vid] = {'arrival_tail_m': tail, 'residual_m': residual, 'rounding_bound_m': tolerance}
+        if tail_proof is not None:
+            vkt[vid]['arrival_tail_proof'] = tail_proof
+        if abs(residual) > tolerance or v['distance_m'] == '' or float(v['distance_m']) != float(trip['routeLength']):
+            fail('backend_vkt', [vid, residual])
+    if (states['departure_pending'] != manifest['summary']['counts']['departure_pending_frames']
+            or states['reentry_pending'] != manifest['summary']['counts']['reentry_pending_frames']):
+        fail('actor_observation_state', 'summary pending-frame mismatch')
+    names = ('actor_grid_completeness', 'actor_arrival_clock', 'actor_phase_unique_membership', 'actor_observation_state',
+             'actor_walk_integral_and_speed', 'actor_vehicle_distances', 'actor_route_index',
+             'actor_closed_external_edge', 'reroute_position_continuity', 'backend_vkt')
+    pedestrian_report = {}
+    if v7_pedestrian_gate:
+        names += ('no_terminal_internal_pedestrian_stop',)
+        ranked = sorted(longest_stops.items(), key=lambda item: (-item[1]['duration_sec'], item[0]))
+        pedestrian_report['longest_internal_pedestrian_stops'] = [
+            {'actor_id': actor, **stop} for actor, stop in ranked[:10]]
+    return {'status': 'PASS' if not errors else 'INVALID', 'checks': {k: not errors[k] for k in names},
+            **pedestrian_report, 'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
+            'actor_count': len(counts), 'vkt': vkt, 'removal_observations': removal_observations,
+            'native_braking_observations': dict(braking_observations),
+            'core_adoption_permitted': False}
+
+
+
+def controller_arrival_ids(events):
+    """Cars stopped and removed by the controller after an overflow decision (V2 difference 2)."""
+    return {e['vehicle_id'] for e in events if e['event'] == 'private_overflow_arrival'}
+
+
+def arrival_tail_accepted(tail, controller_same_step, arrival_pos):
+    """v1 rejects a negative arrival tail. V2 difference 2: a controller-removed car last seen in its
+    removal step has a zero tail, which may be negative only by the rounding of tripinfo arrivalPos
+    (half its last decimal, e.g. 0.005 m for '34.30')."""
+    if tail >= 0:
+        return True
+    quantum = float(Decimal(1).scaleb(Decimal(arrival_pos).as_tuple().exponent))
+    return controller_same_step and tail >= -.5 * quantum - 1e-7
+
+
+def v2_event(e):
+    """V2: difference 1 -- background cars start and reroute like private cars without a crew."""
+    if e['event'] == 'background_departure_requested':
+        return dict(e, event='private_departure_requested', route_version=0, members=[])
+    if e['event'] == 'background_reroute':
+        return dict(e, event='private_reroute')
+    return e

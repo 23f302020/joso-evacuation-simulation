@@ -84,6 +84,8 @@ def main():
     preflight = commands.add_parser('preflight')
     run_id_argument(preflight, 'input_id')
     run_id_argument(preflight, 'report_id')
+    # READY is written only on request, after the independent verification (JD-20261213-v2-verify1 item 3).
+    preflight.add_argument('--issue-ready', action='store_true')
     args = parser.parse_args()
     try:
         if args.command == 'build-inputs':
@@ -104,14 +106,20 @@ def main():
             path = checked_directory(WORKSPACE, 'preflight', args.report_id).with_suffix('.json')
             path.parent.mkdir(parents=True, exist_ok=True)
             binding = load_binding(args.input_id)
-            report = dict(status='PENDING_EVIDENCE' if pending else 'INCOMPLETE',
+            from scripts.jdrt_v2_preflight import technical_readiness
+            checks, evidence = technical_readiness(binding)
+            ready = not pending and all(checks.values())
+            report = dict(status=('PENDING_EVIDENCE' if pending else 'READY' if ready and args.issue_ready
+                                  else 'INCOMPLETE'),
+                          ready_checks_all_pass=ready, ready_issued=bool(ready and args.issue_ready),
                           research_adoption_permitted=False, simulation_authorized=False,
                           series_id=cfg['series_id'], parameter_sha256=sha(CONFIG),
                           input_manifest_sha256=sha(binding.inputs / 'manifest.json'),
                           implementation_sha256=implementation_shas(), pending_evidence=pending,
-                          required_technical_checks=['current_fixtures', 'all_first_seed_smokes',
-                             'v1_B0_B1_archival_replay', 'C0_only_figure40_comparison',
-                             'depot_probe_largest_fleet'])
+                          required_technical_checks=sorted(checks), technical_checks=checks,
+                          # Check 5 may be met by a registered non-comparable disposition, not a comparison pass.
+                          figure40_check_met_by=evidence['figure40_check_met_by'],
+                          technical_evidence=evidence)
             with path.open('x', encoding='utf-8') as stream:
                 json.dump(report, stream, ensure_ascii=False, indent=2)
                 stream.write('\n')

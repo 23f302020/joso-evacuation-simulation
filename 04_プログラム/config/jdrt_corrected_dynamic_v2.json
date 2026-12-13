@@ -5,30 +5,70 @@
   "settings": {
     "B0":     {"legacy": true,  "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
     "B1":     {"legacy": true,  "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false},
-    "C0":     {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "N04":    {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "N07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "N11":    {"legacy": false, "fleet": 11, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "N14":    {"legacy": false, "fleet": 14, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "N21":    {"legacy": false, "fleet": 21, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "P07":    {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "Q07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": true,  "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "W07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "PQW07":  {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": true,  "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis"},
-    "C0_HL":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded", "exit_version": "basis"},
-    "C0_HH":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded", "exit_version": "basis"},
-    "N07_HL": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded", "exit_version": "basis"},
-    "N07_HH": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded", "exit_version": "basis"},
-    "C0_T0":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero", "exit_version": "basis"},
-    "N07_T0": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero", "exit_version": "basis"},
-    "N07_X50": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "buffer50"}
+    "C0":     {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N04":    {"legacy": false, "fleet": 4,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N11":    {"legacy": false, "fleet": 11, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N14":    {"legacy": false, "fleet": 14, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N21":    {"legacy": false, "fleet": 21, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "P07":    {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "Q07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": true,  "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "W07":    {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "PQW07":  {"legacy": false, "fleet": 7,  "pool": 3, "type4_first": true,  "overflow_drt": true,  "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "C0_HL":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "C0_HH":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_HL": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_low",  "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_HH": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "home_high", "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "C0_T0":  {"legacy": false, "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_T0": {"legacy": false, "fleet": 7,  "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "toyota_zero", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_X50": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "buffer50", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_K1H30": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central", "occupancy": "recorded", "exit_version": "basis", "departure_version": "mid", "admin_closure_version": "wide", "vehicle_type_version": "basis"},
+    "N07_K7N": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",   "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "narrow", "vehicle_type_version": "basis"},
+    "N07_K7X13": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central", "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide_without_1300", "vehicle_type_version": "basis"},
+    "N07_LV71": {"legacy": false, "fleet": 7, "pool": 1, "type4_first": false, "overflow_drt": false, "warning_home": "central",  "occupancy": "recorded", "exit_version": "basis", "departure_version": "end", "admin_closure_version": "wide", "vehicle_type_version": "large71"}
   },
   "primary_denominator": "all_type4_of_the_population_level_fixed_pre_start_evacuees_kept_as_separate_class",
-  "departure": {"zones": null, "curves": null, "denominator_and_missing_policy": null},
+  "departure": {
+    "decision": "JD-20261212-v2-evidence-adopted item 1 (survey hour h placed at (h+1):00, uniform within the hour; h:30 as sensitivity)",
+    "zones": {"source": "evidence/A/k1/origin_zone_proposal.csv", "column": "zone", "rule": "town of each origin -> first official advisory time (Sakuma et al. Fig.1.6, Table 3.1; Joso verification report timeline pp.108-111)"},
+    "curves": {"source": "evidence/A/k1/k1_curve_table.csv", "versions": {"end": "basis", "mid": "sensitivity_K1_h30"}},
+    "denominator_and_missing_policy": {"source": "evidence/A/k1/k1_apply_out.csv", "time_denominator": "cond", "evac_missing": "drop", "pre_start": "kept_in_type4_denominator_as_evacuated_before_start", "after_1850_and_non_evacuees": "undeparted"}
+  },
   "warning_home": {
     "source": "type4_rate = A + B*(1-a), A=0.0796, B=0.2879 from jdrt_v2_research_data/license/recalc.py row 'hh-only police 2015 R=4.5% [proposed central]'; a from jdrt_v2_research_data/warning_home/calc_rideshare_warning_out.txt event_central / event_low / event_high, central row, 65+ column (user decision 2026-12-12: 17.0%)",
-    "type3_rate": 0.15,
-    "vehicle_supply": "reference_non_owner_household_rate_kept",
+    "type3": {
+      "decision": "JD-20261213-v2-five-adopted item 1 (central 8.4%, home_low 11.7%, home_high 5.1%, tied to the home level)",
+      "source": "evidence/D/type3_calc_out.txt",
+      "column": "Type3",
+      "rows": {"central": "central", "home_low": "low(home few)", "home_high": "high(home many)"}
+    },
+    "households": {
+      "decision": "JD-20261213-v2-five-adopted item 2 (census town values apportioned by origin population = version B; 2.3 not used in v2; version A recorded as range)",
+      "source": "evidence/E/households/towns_all391.csv",
+      "script": "evidence/E/households/hh_calc.py",
+      "version": "B",
+      "per_origin": "JD-20261213-v2-verify1 item 1: each origin uses its own census town's persons / households (version B table); not one value for all origins",
+      "town_map": {"method": "hh_calc.py: origin point within the town polygon, else the nearest town", "shapefile": "evidence/A/dl/estat_h27_08211/h27ka08211.shp", "crs": 6677},
+      "check_output": "evidence/E/households/hh_calc_out.txt",
+      "redacted_town_fill": {
+        "decision": "JD-20261213-v2-verify2 item 1: a town whose census values are redacted (菅生町黄金) takes the city-wide mean general-household size of the same table; the check against hh_calc.py counts own-town origins only",
+        "source": "04_プログラム/data/population_mesh/世帯人員別一般世帯数_茨城/tblT000850C08.txt",
+        "source_root": "research_root",
+        "key_code": "08211",
+        "households_column": "T000850001",
+        "persons_column": "T000850007"
+      }
+    },
+    "private_car_seats": {
+      "decision": "JD-20261213-v2-verify2 item 3 (coordinator): an ordinary private car has 5 seats; in-domain cars of 5 occupants follow from per-town household size and are kept; input building stops above 5",
+      "seats": 5
+    },
+    "non_owner_households": {
+      "decision": "JD-20261213-v2-five-adopted item 3 (3.9%, range 2.7-5.2%; separate from the Type3 rate; one car per car-owning household)",
+      "rate": 0.039,
+      "range": [0.027, 0.052],
+      "source": "evidence/E/E_私有車台数_根拠調査_20261212.md section 3 and conclusion (PT 2018 zero-car persons 1,602 / 2.0 persons per non-owner household / 20,575 general households)"
+    },
     "levels": {
       "central":   {"rideshare_a": 0.686, "type4_rate": 0.1700, "background_factor": 0.8},
       "home_low":  {"rideshare_a": 0.592, "type4_rate": 0.1971, "background_factor": 0.95},
@@ -42,12 +82,108 @@
       "toyota_zero": {"shelter_2": 0, "shelter_3": 0, "shelter_4": 0, "shelter_8": 0}
     }
   },
-  "administrative_closure_edges": null,
-  "background_routes": null,
-  "background_vehicle_types": null,
-  "figure40_edges": null,
-  "outflow": {"car_fraction": 0.498, "directions": {"N": 11.0, "E": 32.7, "S": 24.4, "W": 20.1}, "accepted_boundary_classification": null},
-  "pool_dwell": null,
+  "administrative_closure_edges": {
+    "decision": "JD-20261212-v2-evidence-adopted items 3-4 (wide sections, 13:00 sections applied in full; narrow and without-13:00 as sensitivities; bridges not included)",
+    "source": "evidence/A/k7/admin_closure_edge_candidates.csv",
+    "mode": "passenger",
+    "versions": {
+      "wide": {"version": "wide", "sections": ["R1", "R2S", "R2N", "R3", "R4"]},
+      "narrow": {"version": "narrow", "sections": ["R1", "R2S", "R2N", "R3", "R4"]},
+      "wide_without_1300": {"version": "wide", "sections": ["R1", "R2S", "R2N"]}
+    }
+  },
+  "background_routes": {
+    "decision": "JD-20261212-v2-evidence-adopted item 7; JD-20261212-v2-dwell-census-direction item 2 (up = from the route end point to its start point)",
+    "direction_source": "evidence/B/census_direction/census_direction_memo_20261212.md (R294 / R354: MLIT road statistics 10-6; pref. 357 / 24: Wikipedia only)",
+    "endpoint_source": "evidence/B/B_K2_fig40_調査メモ_20261212.md section 1-3 (entries and exits at the road ends; west ends at the junctions with pref. 357)",
+    "census_file": "census_profiles.csv",
+    "classes": {"1": "small", "2": "large"},
+    "census_direction": {"1": "up", "2": "down"},
+    "osm_source": "04_プログラム/output/sumo/network/joso.osm.xml",
+    "osm_match_max_m": 12,
+    "road_types": ["highway.trunk", "highway.primary", "highway.secondary"],
+    "roads": ["294", "354", "357", "24"],
+    "endpoint_kind": "background_boundary",
+    "ends": {
+      "R294_N": {"ref": "294", "side": "N"}, "R294_S": {"ref": "294", "side": "S"},
+      "R354_E": {"ref": "354", "side": "E"}, "R354_W": {"ref": "354", "side": "W"},
+      "P357_N": {"ref": "357", "side": "N"}, "P357_S": {"ref": "357", "side": "S"},
+      "P24_W": {"ref": "24", "side": "W"}
+    },
+    "sites": {
+      "22050": {"ref": "294", "end": "R294_N"}, "22030": {"ref": "294", "end": "R294_S"},
+      "24130": {"ref": "354", "end": "R354_E"}, "64450": {"ref": "357", "end": "P357_N"},
+      "64440": {"ref": "357", "end": "P357_S"}, "41120": {"ref": "24", "end": null}
+    },
+    "interior_min_cos": 0.7071,
+    "gap_merge_m": 50,
+    "gap_reason": "unverified_structure_elevation",
+    "gap_source_net": "04_プログラム/output/sumo/regions/08211/experiments/scenario_c/network/08211_ped.net.xml",
+    "up_heading": {
+      "basis": {"294": "S", "354": "W", "357": "S", "24": "E"},
+      "reversed_357_24": {"294": "S", "354": "W", "357": "N", "24": "W"}
+    },
+    "record_only_versions": ["reversed_357_24"]
+  },
+  "background_sampler": {
+    "decision": "JD-20261212-v2-evidence-adopted item 7 (routeSampler between boundary entries and exits, fitted to observed time x direction x class counts)",
+    "tool": "SUMO_HOME/tools/routeSampler.py (SUMO 1.26.0)",
+    "tool_sha256": "64b34f06049b74c8ee097cf1e3ceb245a1a3ef79d9a180f4cd3b6c635ec4dd6a",
+    "seed": 23423,
+    "resident_double_count": "read as included in the background factor 0.8 (item 8)",
+    "geh_max": 5,
+    "geh_share_min": 0.85,
+    "fit_rule_source": "GEH < 5 on at least 85 % of individual link flows (UK DMRB Vol. 12 Sec. 2 Part 1, traffic model validation); applied per section x hour x direction x class"
+  },
+  "background_vehicle_types": {
+    "decision": "JD-20261212-v2-evidence-adopted item 10 (large 12 m basis, 7.1 m sensitivity; small 4.5 m)",
+    "source": "evidence/B/B_K2_fig40_調査メモ_20261212.md section 1-4 (Road Structure Ordinance art.4: ordinary vehicle 12 m; SUMO truck default 7.1 m; v1 car 4.5 m / minGap 2.5 m)",
+    "versions": {
+      "basis":   {"small": {"length": 4.5, "minGap": 2.5}, "large": {"length": 12.0, "minGap": 2.5}},
+      "large71": {"small": {"length": 4.5, "minGap": 2.5}, "large": {"length": 7.1, "minGap": 2.5}}
+    }
+  },
+  "figure40_edges": {
+    "decision": "JD-20261212-v2-evidence-adopted items 6 and 9 (south R354 bypass only, 14:00-15:00 main window)",
+    "source": "evidence/B/fig40_corridor_edges.csv",
+    "corridors": ["S_r354_bypass"],
+    "min_length_m": 5,
+    "max_turn_deg": 60,
+    "min_flow_east_m": 50,
+    "window_clock": ["14:00", "15:00"],
+    "passage_rule": "JD-20261213-v2-verify1 item 2: passages entry edge -> exit edge from per-step actor frames, space-mean speed = summed odometer distance / summed time; dead-end and no-incoming edges and flow-end edges shorter than min_length_m are excluded",
+    "min_passages": 30,
+    "min_passages_decision": "JD-20261213-v2-fig40-noncomparable: at least 30 passing vehicles per direction (site); mean speed within +-10% at 95% needs n=(1.96*CV/0.10)^2 = 9-24 for CV 0.15-0.25, rounded up to the common spot-speed minimum of 30",
+    "disposition": "registered_non_comparable_network_limit",
+    "disposition_ledger": "JD-20261213-v2-fig40-noncomparable",
+    "disposition_decision": "user decision 2026-12-13: Figure 40 (H-K0) is recorded as not comparable because of the frozen network (quarantined bypass edges stay); preflight check 5 is met by this registered disposition, not by a comparison pass",
+    "not_comparable": {
+      "N_pref24": "bridge section quarantined in the frozen network",
+      "M_pref123": "about 550 m of bridge missing in the frozen network",
+      "S_r294": "R294 viaduct missing in the frozen network",
+      "S_r354_old": "Kinu-side bridge of the old R354 missing in the frozen network"
+    }
+  },
+  "outflow": {"car_fraction": 0.498, "directions": {"N": 11.0, "E": 32.7, "S": 24.4, "W": 20.1},
+    "accepted_boundary_classification": {
+      "decision": "JD-20261212-v2-evidence-adopted item 2 (west-bound cars also take the left-bank foot of the Kinu bridges; south keeps the nearest-exit fallback)",
+      "source": "evidence/A/k3/exit_direction_table_with_edges.csv",
+      "bearing_column": "bearing_from_pop_centroid",
+      "sectors_deg": {"N": [315, 45], "E": [45, 135], "S": [135, 225], "W": [225, 315]},
+      "bridge_foot": {"exit_kind": "kinu_bridge_foot", "direction": "W",
+        "source_net": "04_プログラム/output/sumo/regions/08211/experiments/scenario_c/network/08211_ped.net.xml",
+        "rule": "passenger edge of the source network crossing the HEC-RAS Kinu centerline and absent from the frozen network; for its westbound edge, the frozen-network edges first reached upstream (ties kept)",
+        "max_upstream_m": 3000,
+        "closure": "hazard.csv like any other edge"}
+    }
+  },
+  "pool_dwell": {
+    "decision": "JD-20261212-v2-evidence-adopted item 11",
+    "first_person": "v1 operation boarding_sec / alighting_sec (JD-20261212-v2-dwell-census-direction item 1; the 60 s MATSim value is not used in the core conditions)",
+    "additional_person_sec": 10,
+    "source": "evidence/C/C1_P_乗降時間.md (60 s: MATSim DRT stop duration, Wang 2018 ETH p.18; Sanjo 70 s per stop as reference; 10 s per further person is an assumption)",
+    "applies_to": "settings with pool > 1; pool = 1 keeps the v1 operation boarding_sec / alighting_sec"
+  },
   "fleet_composition": {
     "source": "Ibaraki Pref. FY2015 local public transport operation data p.4 (7 vehicles: 3 wagons of 9, 4 sedans of 4)",
     "classes": {"wagon": {"seating_capacity": 9}, "sedan": {"seating_capacity": 4}},
@@ -58,7 +194,8 @@
       "14": {"wagon": 6, "sedan": 8},
       "21": {"wagon": 9, "sedan": 12}
     },
-    "capacity_includes_driver": null
+    "capacity_includes_driver": false,
+    "capacity_includes_driver_source": "JD-20261212-v2-evidence-adopted item 12: 9 and 4 read as passenger seats (evidence/C/C2_N_定員と運転者.md); with pool <= 3, 9/4 and 8/3 give the same result, so no sensitivity cell"
   },
   "outside_safety": {
     "classification_file": "exit_flood_classification.csv",
@@ -72,6 +209,7 @@
       "buffer50": {"max_buffer_m": 50, "rule": "farther_than_max_buffer_m_from_the_union_view", "decision": "JD-20261212-v2-exit-basis-13-sens50 sensitivity guide value, not an evidenced distance"}
     },
     "reporting": "three_categories_admitted_exited_left_behind",
-    "boundary_exit_counts_as_success": null
+    "boundary_exit_counts_as_success": "separate_class_success_safety_unconfirmed",
+    "boundary_exit_reporting": "JD-20261212-v2-evidence-adopted item 5: counted as success in its own class apart from shelters; the share without boundary exits is reported alongside (evidence/C/C3_域外の扱い.md)"
   }
 }

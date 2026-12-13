@@ -14,8 +14,12 @@ class V2AuditCounterexamples(unittest.TestCase):
                   'b': dict(person_type='type4', status='admitted'),
                   'c': dict(person_type='type4', status='undeparted')}
         summary = dict(type4_outcomes={'evacuated_before_start': 1, 'admitted': 1, 'left_behind': 1},
-                       type4_denominator=3)
+                       type4_denominator=3,
+                       type4_success_reporting=dict(admitted_only=1, admitted_or_boundary_exit=1))
         self.assertTrue(audit_type4(people, realized, summary))
+        # Item 5: the count without boundary exits must be reported alongside and agree.
+        self.assertFalse(audit_type4(people, realized, dict(
+            summary, type4_success_reporting=dict(admitted_only=1, admitted_or_boundary_exit=2))))
         self.assertFalse(audit_type4(people, realized, dict(summary, type4_denominator=2)))
         self.assertFalse(audit_type4({k: v for k, v in people.items() if k != 'a'}, realized, summary))
 

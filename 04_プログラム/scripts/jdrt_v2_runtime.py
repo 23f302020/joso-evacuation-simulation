@@ -35,10 +35,15 @@ def load_binding(input_id):
             or manifest['parameter_sha256'] != sha(CONFIG)
             or manifest['legacy_parameter_sha256'] != sha(ROOT / V1_CONFIG)
             or manifest['pending_evidence'] != pending_evidence(cfg)
-            or set(manifest['artifacts']) | {'manifest.json'} != {p.name for p in inputs.iterdir()}
+            or set(manifest['artifacts']) | set(manifest.get('artifact_dirs', {})) | {'manifest.json'}
+            != {p.name for p in inputs.iterdir()}
             or planned_cells(cfg, parent) != read_json(inputs / 'cells.json')):
         raise ValueError('Invalid or stale v2 input binding')
     verify_shas(inputs, manifest['artifacts'])
+    for folder, files in manifest.get('artifact_dirs', {}).items():
+        found = {p.relative_to(inputs / folder).as_posix() for p in (inputs / folder).rglob('*') if p.is_file()}
+        if found != set(files) or any(sha(inputs / folder / name) != digest for name, digest in files.items()):
+            raise ValueError('Input folder differs from its receipt: ' + folder)
     implementation = implementation_shas()
     parameters = dict(parent, series_id=SERIES, protocol=SERIES, registration_id=SERIES,
                       workspace=WORKSPACE.relative_to(ROOT).as_posix(), simulation_authorized=False,

@@ -110,6 +110,14 @@ def add_pickup(pickups, candidate, capacity, completion_sec, horizon):
     return [*pickups, candidate]
 
 
+
+def pool_hazard_clear(arrival_sec, route_edges, closure_sec):
+    """A pooled stop is allowed only if the people on board are expected to arrive before the earliest
+    hazard closure on the planned route (pickup leg + delivery leg). Returns (allowed, earliest or None)."""
+    times = [closure_sec[edge] for edge in route_edges if edge in closure_sec]
+    earliest = min(times) if times else None
+    return earliest is None or arrival_sec < earliest, earliest
+
 # Primary-outcome classes over the fixed all-Type4 denominator (2026-12-12 user decision).
 OUTCOME_ADMITTED, OUTCOME_EXITED = 'admitted', 'boundary_exit'
 OUTCOME_BEFORE_START, OUTCOME_LEFT_BEHIND = 'evacuated_before_start', 'left_behind'

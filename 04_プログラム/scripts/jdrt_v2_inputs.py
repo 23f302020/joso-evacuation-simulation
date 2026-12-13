@@ -8,8 +8,12 @@ from scripts.jdrt_corrected_dynamic_inputs import (
     CONFIG as V1_CONFIG, ROOT, copied_files, merged_positions, read_json, verify_shas, write_json,
 )
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha, write_csv
+from scripts.jdrt_v2_background import build_background
+from scripts.jdrt_v2_evidence import start_closure_record, write_tables
 from scripts.jdrt_v2_outside import classify, sensitivity, write_classification, write_rows
-from scripts.jdrt_v2_population import build_level, control_reproduction
+from scripts.jdrt_v2_population import (build_level, check_crew_bound, city_household_size, control_reproduction,
+                                        household_size, origin_town_sizes, own_town_households,
+                                       town_household_targets, type3_rates)
 
 SERIES = 'joso_jdrt_corrected_dynamic_v2'
 CONFIG = ROOT / '04_プログラム/config/jdrt_corrected_dynamic_v2.json'
@@ -21,7 +25,8 @@ EVIDENCE_PATHS = {
     'departure.denominator_and_missing_policy': 'K1 開始前退出の分母と設問無回答の扱い',
     'initial_occupancy': 'K6 12:50 時点の4施設の在所者数',
     'administrative_closure_edges': 'K7 行政規制の対象辺・上下線と既存浸水閉鎖との差',
-    'background_routes': 'K2 センサス観測断面と境界間経路・配分',
+    'background_routes': 'K2 センサス観測断面と境界間経路・配分（上り・下りの向き、背景車の入口・出口の辺）',
+
     'background_vehicle_types': 'K2 大小区分に適用する車両諸元',
     'figure40_edges': '図40 速度階級・比較時間と対象辺',
     'outflow.accepted_boundary_classification': 'K3 退出境界の方向対応と調査比率の適用規則',
@@ -178,12 +183,73 @@ def build_inputs(research_root, survey_root, folder, toolchain):
     write_classification(folder / cfg['outside_safety']['classification_file'], exits)
     exit_summary['source_sha256'] = {path.name: sha(path) for path in (*kml, hydraulic)}
     exit_summary['versions'] = write_exit_versions(folder, cfg['outside_safety'], exits, kml, hydraulic)
+    # Evidence adopted 2026-12-12: tables derived from evidence/A-C with their source rows.
+    graphs = read_json(folder / 'graphs.json')
+    origins = read_csv(folder / 'origins.csv')
+    quarantine = {row['edge_id']: row['reason'] for row in read_csv(folder / 'quarantined_edges.csv')}
+    start_jst = parent_cfg['simulation']['start_jst']
+    evidence_sources, feet, frozen_net, evidence_summary = write_tables(
+        folder, survey_root, research_root, cfg, terminals, [row['origin_id'] for row in origins],
+        graphs['passenger'], parent_cfg['simulation']['duration_sec'], hydraulic, start_jst, quarantine,
+        sorted({row['edge_id'] for row in origins if row['edge_id']}))
+    foot_net = research_root / cfg['outflow']['accepted_boundary_classification']['bridge_foot']['source_net']
+    evidence = {'source_sha256': {name: sha(survey_root / name) for name in evidence_sources},
+                'bridge_foot_source_net_sha256': sha(foot_net),
+                'bridge_feet': [dict(terminal_id=f['terminal_id'], edge_id=f['edge_id'], bridge_edge_id=f['bridge_edge_id'],
+                                     upstream_m=f['upstream_m']) for f in feet], **evidence_summary}
+    # K2 (JD-20261212-v2-dwell-census-direction item 2): endpoints, count edges and routeSampler.
+    if isinstance(cfg['background_routes'], dict):
+        evidence['background'] = build_background(folder, frozen_net, research_root, survey_root, cfg,
+                                                  graphs['passenger'], profiles, start_jst,
+                                                  Path(toolchain).parent / 'tools', quarantine)
+        # JD-20261213 item 5: ends closed at the start, per administrative closure version.
+        evidence['background']['start_closures'] = start_closure_record(
+            folder, list(cfg['administrative_closure_edges']['versions']))
     # Changes 4 and 7: population levels; the v1-rate control must reproduce the static parent first.
     control = control_reproduction(research_root, parent, static, parent_cfg, folder)
+    # JD-20261213 items 1-3: Type3 per home level, census household size (version B), own non-owner rate.
+    home = cfg['warning_home']
+    type3 = type3_rates(survey_root / home['type3']['source'], home['type3']['rows'])
+    hh_spec = home['households']
+    sizes = household_size(survey_root / hh_spec['source'])
+    # JD-20261213-v2-verify1 item 1: each origin uses the mean household size of its own census town
+    # (version B table), mapped to towns by the method of hh_calc.py.
+    # JD-20261213-v2-verify2 item 1: a census-redacted town takes the city-wide mean of the same table.
+    fill_spec = hh_spec['redacted_town_fill']
+    city = city_household_size(research_root / fill_spec['source'], fill_spec['key_code'],
+                               fill_spec['households_column'], fill_spec['persons_column'])
+    town_rows = origin_town_sizes(parent / 'origin_candidates.csv', survey_root / hh_spec['town_map']['shapefile'],
+                                  survey_root / hh_spec['source'], hh_spec['town_map']['crs'], city['household_size'])
+    write_csv(folder / 'origin_towns.csv', town_rows)
+    size = {r['origin_id']: r['household_size'] or None for r in town_rows}
+    targets = town_household_targets(survey_root / hh_spec['check_output'])
+    with (parent / 'origin_candidates.csv').open(encoding='utf-8-sig', newline='') as stream:
+        inside = {r['origin_id'] for r in csv.DictReader(stream) if r['in_hydraulic_domain'] == '1'}
+    own = dict(all391=own_town_households(town_rows), dom151=own_town_households(town_rows, inside))
+    if own != {key: targets[key] for key in own}:
+        raise ValueError(f'Own-town households differ from hh_calc.py: {own} != {targets}')
+    owners = home['non_owner_households']
     levels = {}
-    for level, spec in cfg['warning_home']['levels'].items():
-        levels[level] = build_level(research_root, parent, static, parent_cfg, cfg['warning_home']['type3_rate'],
-                                    spec['type4_rate'], folder, f'pop_{level}_')
+    for level, spec in home['levels'].items():
+        levels[level] = build_level(research_root, parent, static, parent_cfg, type3[level],
+                                    spec['type4_rate'], folder, f'pop_{level}_', size, owners['rate'])
+        found = dict(all391=levels[level]['household_totals']['households'],
+                     dom151=levels[level]['in_domain_households']['households'])
+        # The domain has no redacted town, so its allocated households must still equal hh_calc.py.
+        if found['dom151'] != targets['dom151']:
+            raise ValueError(f'In-domain households differ from hh_calc.py: {found} != {targets}')
+        check_crew_bound(levels[level]['in_domain_maximum_crew'], home['private_car_seats']['seats'])
+        levels[level]['town_household_check'] = dict(found=found, own_town=own, hh_calc=targets)
+    evidence['population'] = dict(type3=type3, household_sizes=sizes, household_size_used='per_origin_town',
+                                  town_join=dict(Counter(r['join'] for r in town_rows)),
+                                  secret_town_origins=[r['origin_id'] for r in town_rows
+                                                       if r['size_source'] != 'own_town'],
+                                  redacted_town_fill=dict(city, source=fill_spec['source'],
+                                                          source_sha256=sha(research_root / fill_spec['source'])),
+                                  non_owner_rate=owners['rate'], non_owner_range=owners['range'],
+                                  source_sha256={name: sha(survey_root / name) for name in (
+                                      home['type3']['source'], hh_spec['source'], hh_spec['script'],
+                                      hh_spec['check_output'], hh_spec['town_map']['shapefile'])})
     counts = Counter(row['person_type'] for row in read_csv(folder / 'people.csv'))
     receipt = {
         'series_id': SERIES, 'status': 'PREPARED_OFFLINE', 'research_adoption_permitted': False,
@@ -194,7 +260,11 @@ def build_inputs(research_root, survey_root, folder, toolchain):
         'census_source_sha256': {name: sha(census / name) for name in ('kasyo08.csv', 'zkntrf08.csv', 'out.txt')},
         'counts': static['counts'], 'provenance': provenance, 'pending_evidence': pending_evidence(cfg),
         'population_control': control, 'population_levels': levels, 'exit_classification': exit_summary,
-        'artifacts': {path.name: sha(path) for path in sorted(folder.iterdir())},
+        'evidence': evidence,
+        'artifacts': {path.name: sha(path) for path in sorted(folder.iterdir()) if path.is_file()},
+        # Folders (routeSampler records): every file below them, by path relative to the folder.
+        'artifact_dirs': {path.name: {sub.relative_to(path).as_posix(): sha(sub) for sub in sorted(path.rglob('*'))
+                                      if sub.is_file()} for path in sorted(folder.iterdir()) if path.is_dir()},
     }
     write_json(folder / 'manifest.json', receipt)
     return receipt

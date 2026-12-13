@@ -1,17 +1,22 @@
 """Synthetic native fixture for v2 pooling, fleet, capacity and background traffic."""
 from dataclasses import replace
+from pathlib import Path
 import subprocess
 from xml.etree import ElementTree as ET
 
 from scripts.jdrt_choice_policy import hash_number
 from scripts.jdrt_corrected_dynamic_inputs import write_json
 from scripts.jdrt_realtime_choice_inputs import sha, write_csv
+from scripts.jdrt_v2_background import sample
+from scripts.jdrt_v2_evidence import FILES, write_table
 from scripts.jdrt_v2_inputs import WORKSPACE
 from scripts.jdrt_v2_runtime import checked_directory
 
 # Initial occupancy of the fixture shelter for each branch. The recheck branches skip the approach
 # decision (fixture-only switch) so every crew is decided by the arrival re-check.
 BRANCH_OCCUPANCY = {'full': 2, 'open': 0, 'recheck_full': 2, 'recheck_open': 0}
+# Hazard closure of the pooled pickup edge, between the first and second pooled arrival estimates.
+POOL_GUARD_CLOSURE_SEC = 180
 
 
 def shelter_capacity(capacity_branch, pool):
@@ -36,11 +41,12 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
     node_xml, edge_xml = ET.Element('nodes'), ET.Element('edges')
     # The shelter sits behind an approach edge, so a full shelter is found on the approach,
     # not at departure (K4/W decided on arrival).
+    # 'westfoot' stands for the left-bank foot of a Kinu bridge (west-bound K3 destination).
     coordinates = {'w': (0, 0), 'a': (200, 0), 'b': (460, 0), 'c': (650, 0), 'p': (460, 150),
-                   's': (460, 300), 'q': (760, 160), 'n': (650, 120), 'x': (850, 0)}
+                   's': (460, 300), 'q': (760, 160), 'n': (650, 120), 'x': (850, 0), 'y': (460, -200)}
     roads = [('depot', 'w', 'a'), ('origin', 'a', 'b'), ('main', 'b', 'c'), ('approach', 'b', 'p'),
              ('shelter', 'p', 's'), ('back1', 'p', 'q'), ('back2', 'q', 'c'), ('bypass1', 'b', 'n'),
-             ('bypass2', 'n', 'c'), ('exit', 'c', 'x')]
+             ('bypass2', 'n', 'c'), ('exit', 'c', 'x'), ('westfoot', 'b', 'y')]
     for name, (x, y) in coordinates.items():
         ET.SubElement(node_xml, 'node', id=name, x=str(x), y=str(y))
     for name, start, end in roads:
@@ -76,29 +82,50 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
     def outflow_draw(vid):
         # Same draw as the executor's K3 split.
         return (hash_number(seed, vid, 'outside') >> 203) / (1 << 53)
-    # A second car takes K3 toward 'W', where the fixture has no exit, so the nearest-exit
-    # fallback is exercised; the first car stays on the shelter path for K4.
+    def direction_rank(vid):
+        # Same draw as the executor's K3 direction choice.
+        return (hash_number(seed, vid, 'outside_direction') >> 203) / (1 << 53)
+    # Two more cars take K3: one draws 'S', where the fixture has no exit (nearest-exit fallback),
+    # one draws 'W' (Kinu bridge foot). The first car stays on the shelter path for K4. The foot is
+    # nearer to the south car than the boundary exit, so the fallback shows that feet are W-only.
     main_draw = outflow_draw('fixture_car')
-    k3_car = next((f'fixture_car_k3_{n}' for n in range(1000) if outflow_draw(f'fixture_car_k3_{n}') < main_draw), None)
-    if k3_car is None:
-        raise ValueError('No fixture vehicle ID falls below the K3 draw of fixture_car')
-    car_fraction = (outflow_draw(k3_car) + main_draw) / 2
-    fixture_cfg = dict(v2, departure={
-        'zones': {f'origin_{i}': 'fixture' for i in range(5)},
-        'curves': {'fixture': {'points': [[0, 1], [480, 1]], 'eventual_fraction': 1}}},
+    candidates = [f'fixture_car_k3_{n}' for n in range(2000) if outflow_draw(f'fixture_car_k3_{n}') < main_draw]
+    south = next((vid for vid in candidates if direction_rank(vid) < .5), None)
+    west = next((vid for vid in candidates if direction_rank(vid) >= .5), None)
+    if south is None or west is None:
+        raise ValueError('No fixture vehicle IDs for both K3 directions below the draw of fixture_car')
+    car_fraction = (max(outflow_draw(south), outflow_draw(west)) + main_draw) / 2
+    fixture_cfg = dict(v2,
         initial_occupancy=dict(levels={chosen['occupancy']: {'facility': BRANCH_OCCUPANCY[capacity_branch]}}),
         warning_home=dict(v2['warning_home'], levels={home: dict(v2['warning_home']['levels'][home],
                                                                  background_factor=0.5)}),
         fleet_composition=composition,
-        # Closure after the first scaled background trip (120 s) so its reroute is exercised.
-        administrative_closure_edges=[dict(edge_id='main', mode='passenger', closure_sec=150)],
-        background_routes=[dict(entry_edge='depot', exit_edge='exit', class_id='small',
-                                count=30, hour_start_sec=0)],
-        background_vehicle_types={'small': dict(length=4, minGap=2)},
-        outflow=dict(car_fraction=car_fraction, directions={'W': 1}, accepted_boundary_classification={'boundary': 'E'}),
-        pool_dwell=dict(boarding_per_person_sec=4, alighting_per_person_sec=4),
+        outflow=dict(v2['outflow'], car_fraction=car_fraction, directions={'S': 1, 'W': 1}),
+        # Synthetic service times, short enough for the 480 s fixture (first person: boarding_sec /
+        # alighting_sec below, as in the real runs where they are the v1 operation values).
+        pool_dwell=dict(v2['pool_dwell'], additional_person_sec=2),
         settings={setting: chosen},
         **({'fixture_skip_approach_decision': True} if capacity_branch.startswith('recheck') else {}))
+    write_table(folder / FILES['zones'], [dict(origin_id=f'origin_{i}', zone='fixture', source_row='') for i in range(5)])
+    write_table(folder / FILES['curves'], [
+        dict(version=chosen['departure_version'], zone='fixture', time_sec=t, probability=1, eventual_fraction=1,
+             source_row='', share_source_row='') for t in (0, 480)])
+    # Closure after the first scaled background trip (120 s) so its reroute is exercised.
+    write_table(folder / FILES['admin'], [dict(version=chosen['admin_closure_version'], section='fixture',
+                                               edge_id='main', mode='passenger', closure_sec=150, source_row='')])
+    write_table(folder / FILES['feet'], [dict(
+        terminal_id='kinu_foot_westfoot', edge_id='westfoot', exit_kind='kinu_bridge_foot', bridge_edge_id='',
+        bridge_type='', bridge_start_lon='', bridge_start_lat='', upstream_m=0,
+        edge_length_m=nodes['westfoot']['length'])])
+    write_table(folder / FILES['directions'], [
+        dict(terminal_id='boundary', edge_id='exit', exit_kind='flood_classified', direction='E', bearing_deg='', source=''),
+        dict(terminal_id='kinu_foot_westfoot', edge_id='westfoot', exit_kind='kinu_bridge_foot', direction='W',
+             bearing_deg='', source='')])
+    # K2: routeSampler fits the observed count on 'origin' with the one open depot->exit route.
+    background, _ = sample(folder / 'background_sampling', folder / 'bounded.net.xml', [('depot', 'exit')],
+                           [dict(edge_id='origin', class_id='small', begin_sec=0, end_sec=3600, count=30)],
+                           v2['background_sampler'], Path(sumolib.__file__).resolve().parent.parent)
+    write_table(folder / FILES['background'], background)
     mode = 'u50' if chosen['fleet'] else None
     cell = dict(cell_id='fixture_' + setting, setting=setting, destination_policy='facility_first',
                 demand_level=mode, scenario='R1' if mode else 'R0', seed=seed)
@@ -107,7 +134,9 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
                    vehicle_id='' if i < 3 else 'fixture_car', ready_sec=0,
                    intent_u50=bool(chosen['fleet'] and i < 3)) for i in range(4) if i == 3 or mode]
     people.append(dict(person_id='person_4', person_type='type1', origin_id='origin_4', base_mode='car',
-                       vehicle_id=k3_car, ready_sec=0, intent_u50=False))
+                       vehicle_id=south, ready_sec=0, intent_u50=False))
+    people.append(dict(person_id='person_5', person_type='type1', origin_id='origin_4', base_mode='car',
+                       vehicle_id=west, ready_sec=0, intent_u50=False))
     write_csv(folder / f'pop_{home}_common_realization_seed{seed}.csv', people)
     write_csv(folder / v2['outside_safety']['classification_file'],
               [dict(terminal_id='boundary', edge_id='exit', eligible_destination=True)])
@@ -127,7 +156,12 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
                pedestrian_pos_m='') for i in range(5)],
         dict(kind='terminal', place_id='facility', car_pos_m=100, pedestrian_pos_m=''),
         dict(kind='terminal', place_id='boundary', car_pos_m=150, pedestrian_pos_m='')])
-    write_csv(folder / 'hazard.csv', [dict(edge_id='main', mode='passenger', closure_sec='')])
+    # Pooling guard (JD-20261213 item 4): in the recheck branches with pooling, 'origin' (on every pooled
+    # route) closes at 180 s. The full/open branches keep the three-onboard pooling case.
+    # In the fixture the first pooled stop is expected to arrive at ~174 s (allowed) and the second at
+    # ~185 s (rejected), so one stop is added and the next one is refused. The car leaves 'origin' first.
+    write_csv(folder / 'hazard.csv', [dict(edge_id='main', mode='passenger', closure_sec=''),
+        *([dict(edge_id='origin', mode='passenger', closure_sec=POOL_GUARD_CLOSURE_SEC)] if chosen['pool'] > 1 and capacity_branch.startswith('recheck') else [])])
     fixture_parameters = dict(parameters, v2=fixture_cfg, cells=[cell],
                               simulation=dict(parameters['simulation'], duration_sec=480, dispatch_sec=120),
                               operation=dict(parameters['operation'], boarding_sec=4, alighting_sec=4))
@@ -135,5 +169,5 @@ def prepare_fixture(binding, run_id, setting, toolchain, capacity_branch='full')
     write_json(parameter_path, fixture_parameters)
     write_json(folder / 'manifest.json', dict(fixture_case='synthetic_' + setting, depot_edge='depot', capacity_branch=capacity_branch,
                research_adoption_permitted=False,
-               artifacts={p.name: sha(p) for p in sorted(folder.iterdir())}))
+               artifacts={p.name: sha(p) for p in sorted(folder.iterdir()) if p.is_file()}))
     return replace(binding, parameters=fixture_parameters, parameter_path=parameter_path), folder, cell

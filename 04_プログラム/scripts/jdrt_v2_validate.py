@@ -4,12 +4,21 @@ import csv
 import gzip
 import json
 import math
+import os
+import re
 from xml.etree import ElementTree as ET
 
 from scripts.jdrt_corrected_dynamic_inputs import read_json, verify_shas
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha
+from scripts.jdrt_realtime_choice_validate import (
+    NATIVE_BRAKING_PATTERN, native_braking_receipt, native_braking_settings,
+)
+from scripts.jdrt_choice_toolchain import MANIFEST_ENV
+from scripts.jdrt_v2_actor_audit import audit_actor_stream
+from scripts.jdrt_v2_background import conserved as sampler_conserved, sampler_fit_passes
+from scripts.jdrt_v2_evidence import FILES as EVIDENCE_FILES, split_background, start_closed_edges
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
-from scripts.jdrt_v2_policy import fleet_classes, passenger_seats_bound, primary_outcome
+from scripts.jdrt_v2_policy import fleet_classes, passenger_seats_bound, pool_hazard_clear, primary_outcome
 from scripts.jdrt_v2_runtime import checked_directory
 
 
@@ -125,8 +134,11 @@ def audit_type4(people, realized, summary):
     """Primary metric recomputed from person rows over the fixed all-Type4 denominator."""
     outcomes = Counter(primary_outcome(row['status']) for row in people.values() if row['person_type'] == 'type4')
     denominator = sum(1 for row in realized.values() if row['person_type'] == 'type4')
+    reporting = summary.get('type4_success_reporting', {})
     return (outcomes == Counter(summary['type4_outcomes']) and sum(outcomes.values()) == denominator
-            == summary['type4_denominator'])
+            == summary['type4_denominator']
+            and reporting.get('admitted_only') == outcomes['admitted']
+            and reporting.get('admitted_or_boundary_exit') == outcomes['admitted'] + outcomes['boundary_exit'])
 
 
 def audit_background(vehicles, events, recorded):
@@ -248,13 +260,22 @@ EXIT_REASONS = {'directional_exit', 'directional_fallback_nearest',
                 'private_capacity_overflow', 'drt_capacity_overflow'}
 
 
-def audit_exit_targets(events, eligible, classification):
-    """Every exit is eligible; K3 rules agree with the direction table (fallback only off-direction)."""
+def audit_exit_targets(events, eligible, classification, feet=frozenset()):
+    """Every exit is eligible; K3 rules agree with the direction table (fallback only off-direction).
+
+    Kinu bridge feet are allowed only as the directional exit of a west-bound car (2026-12-12);
+    the K3 fallback and K4/W overflow re-routing use only the 13/4 eligible exits.
+    """
     for event in events:
         if event['event'] != 'terminal_reassigned':
             continue
         target, reason = event['terminal_id'], event.get('reason')
-        if target not in eligible or reason not in EXIT_REASONS:
+        if reason not in EXIT_REASONS:
+            return False
+        if target in feet:
+            if reason != 'directional_exit' or event.get('direction') != 'W':
+                return False
+        elif target not in eligible:
             return False
         direction = event.get('direction')
         if reason == 'directional_exit' and (not direction or classification.get(target) != direction):
@@ -292,9 +313,19 @@ def reference_comparison(folder, manifest, reference):
 
 
 def compare_figure40(binding, run_id):
+    """Passages and space-mean speed per Figure 40 section, from the per-step actor frames.
+
+    JD-20261213-v2-verify1 item 2. A passage is one stay of a car or background car on a flow's edges
+    (consecutive frames, one step apart) that starts on an entry edge, ends on an exit edge and ends
+    inside the window before the run ends. Its speed is the odometer distance between its first and
+    last frame over the time between them; the space-mean speed of a site is the summed distance over
+    the summed time. Edge-step records (the former count) are not used. Without a registered minimum
+    number of passages (figure40_edges.min_passages) a site is reported as not comparable.
+    """
     folder = checked_directory(WORKSPACE, 'smoke', run_id)
     manifest = read_json(folder / 'manifest.json')
-    targets = binding.parameters['v2']['figure40_edges']
+    figure = json.loads((binding.inputs / EVIDENCE_FILES['figure40']).read_text(encoding='utf-8'))
+    targets = figure['sites']
     if (not targets or manifest.get('setting') != 'C0' or manifest.get('status') != 'COMPLETED'
             or manifest.get('purpose') != 'smoke' or manifest.get('scenario') != 'R0'
             or manifest['implementation_sha256'] != binding.implementation
@@ -303,45 +334,83 @@ def compare_figure40(binding, run_id):
     check = validate_run(binding, run_id, 'smoke')
     if check['status'] != 'PASS':
         raise ValueError('C0 technical output must pass validation before comparison')
-    by_edge = defaultdict(list)
-    metrics = {}
-    for target in targets:
-        key = target['site_id'], target['window_start_sec'], target['window_end_sec']
-        if (key in metrics or not key[1] < key[2] or not target['edges']
-                or len(target['edges']) != len(set(target['edges']))):
-            raise ValueError('Invalid Figure 40 site/time/edge mapping')
-        metrics[key] = {'target': target, 'records': 0, 'samples': 0, 'speed_sum_mps': 0.,
-                        'closed_records': 0, 'first_sec': None, 'last_sec': None}
-        for edge in target['edges']:
-            by_edge[edge].append(key)
-    for row in read_gzip_rows(folder / 'edge_observations.csv.gz'):
-        if row['mode'] not in ('car', 'background'):
+    step, run_end = manifest['step_sec'], manifest['end_sec']
+    flows = [(target, flow) for target in targets for flow in target['flows']]
+    edge_flows = defaultdict(list)
+    for index, (_, flow) in enumerate(flows):
+        for edge in flow['edges']:
+            edge_flows[edge].append(index)
+    stays, seen_at = {}, {}  # (flow index, actor) -> frames of the open stay / time last seen in it
+    passages = [[] for _ in flows]
+    rejected = [Counter() for _ in flows]
+
+    def close(index, actor):
+        frames = stays.pop((index, actor))
+        seen_at.pop((index, actor))
+        target, flow = flows[index]
+        first, last = frames[0], frames[-1]
+        at = float(last['time_sec'])
+        if first['road_id'] not in flow['entry_edges'] or last['road_id'] not in flow['exit_edges']:
+            rejected[index]['not_entry_to_exit'] += 1
+        elif not target['window_start_sec'] <= at < target['window_end_sec']:
+            rejected[index]['outside_window'] += 1
+        elif at >= run_end:
+            rejected[index]['open_at_run_end'] += 1
+        elif at == float(first['time_sec']):
+            rejected[index]['single_frame'] += 1
+        else:
+            passages[index].append(dict(actor_id=actor, kind=first['kind'], entry_sec=float(first['time_sec']),
+                                        exit_sec=at, distance_m=float(last['distance_m']) - float(first['distance_m']),
+                                        time_sec=at - float(first['time_sec'])))
+
+    for row in read_gzip_rows(folder / 'actor_observations.csv.gz'):
+        if row['kind'] not in ('car', 'background') or row['observation_kind'] != 'onroad':
             continue
-        at = float(row['time_sec'])
-        for key in by_edge.get(row['edge_id'], ()):
-            if not key[1] <= at < key[2]:
-                continue
-            metric = metrics[key]
-            metric['records'] += 1
-            if row['closed'] == 'True':
-                metric['closed_records'] += 1
-                continue
-            count = int(row['traffic_count'])
-            if count:
-                metric['samples'] += count
-                metric['speed_sum_mps'] += count * float(row['traffic_mean_speed_mps'])
-                metric['first_sec'] = at if metric['first_sec'] is None else min(metric['first_sec'], at)
-                metric['last_sec'] = at if metric['last_sec'] is None else max(metric['last_sec'], at)
+        actor, now, road = row['actor_id'], float(row['time_sec']), row['road_id']
+        if road.startswith(':'):
+            # Inside a junction the stay continues; the junction frame itself is not a section frame.
+            for key in [key for key in stays if key[1] == actor and seen_at[key] + step == now]:
+                seen_at[key] = now
+            continue
+        for index in edge_flows.get(road, ()):
+            if (index, actor) in stays and seen_at[(index, actor)] + step != now:
+                close(index, actor)
+            stays.setdefault((index, actor), []).append(row)
+            seen_at[(index, actor)] = now
+        for key in [key for key in stays if key[1] == actor and key[0] not in edge_flows.get(road, ())]:
+            close(*key)
+    for index, actor in list(stays):
+        close(index, actor)
+    minimum = binding.parameters['v2']['figure40_edges'].get('min_passages')
     results = []
-    for metric in metrics.values():
-        total = metric.pop('speed_sum_mps')
-        metric['model_speed_kmh'] = 3.6 * total / metric['samples'] if metric['samples'] else None
-        results.append(metric)
-    return dict(status='COMPARISON_PREPARED', run_id=run_id, source_manifest_sha256=check['manifest_sha256'],
-                research_adoption_permitted=False, site_windows=results)
+    for target in targets:
+        own = [(flow, passages[i], rejected[i]) for i, (t, flow) in enumerate(flows) if t is target]
+        every = [p for _, found, _ in own for p in found]
+        vehicles = len({p['actor_id'] for p in every})
+        distance, time = sum(p['distance_m'] for p in every), sum(p['time_sec'] for p in every)
+        status = ('NOT_COMPARABLE_NO_REGISTERED_MINIMUM' if minimum is None
+                  else 'COMPARABLE' if vehicles >= minimum else 'NOT_COMPARABLE_TOO_FEW_PASSAGES')
+        results.append(dict(
+            site_id=target['site_id'], window_start_sec=target['window_start_sec'],
+            window_end_sec=target['window_end_sec'], status=status, minimum_passages=minimum,
+            passing_vehicles=vehicles, passages=len(every),
+            space_mean_speed_kmh=3.6 * distance / time if time else None,
+            flows=[dict(edges=flow['edges'], entry_edges=flow['entry_edges'], exit_edges=flow['exit_edges'],
+                        passages=len(found), rejected_stays=dict(rejects),
+                        space_mean_speed_kmh=(3.6 * sum(p['distance_m'] for p in found)
+                                              / sum(p['time_sec'] for p in found)) if found else None,
+                        passage_records=found) for flow, found, rejects in own]))
+    comparable = all(r['status'] == 'COMPARABLE' for r in results)
+    return dict(status='COMPARISON_PREPARED' if comparable else 'NOT_COMPARABLE', run_id=run_id,
+                source_manifest_sha256=check['manifest_sha256'], research_adoption_permitted=False,
+                excluded_edges=figure.get('excluded_edges', []), sites=results)
 
 
 def validate_run(binding, run_id, purpose, reference=None):
+    # JD-20261213-v2-verify1 item 5: the braking rule binds the native build through the toolchain manifest
+    # named by this variable; without it every braking warning would silently stay unclassified.
+    if not os.environ.get(MANIFEST_ENV):
+        raise ValueError(f'{MANIFEST_ENV} must name the toolchain manifest of the run before validation')
     folder = checked_directory(WORKSPACE, 'smoke' if purpose == 'smoke' else 'technical', run_id)
     if purpose == 'fixture':
         folder /= 'execution'
@@ -399,6 +468,15 @@ def validate_run(binding, run_id, purpose, reference=None):
                else v2['initial_occupancy']['levels'][setting['occupancy']])
     checks.update(audit_facilities(facilities, people, caps, initial, events))
     checks['passenger_accounting'], maximum = audit_passengers(requests, people, vehicles, events, setting, end)
+    # JD-20261213 item 4: a pooled stop only if the people on board arrive before the route's hazard closure.
+    hazard = {r['edge_id']: int(r['closure_sec']) for r in read_csv(inputs / 'hazard.csv')
+              if r['mode'] == 'passenger' and r['closure_sec'] != ''}
+    checks['pool_hazard_order'] = all(
+        pool_hazard_clear(e['estimated_arrival_sec'], e['route_edges'], hazard) == (True, e['route_hazard_closure_sec'])
+        for e in events if e['event'] == 'pool_pickup_added')
+    checks['pool_hazard_rejections_valid'] = all(
+        e['route_hazard_closure_sec'] is not None and e['estimated_arrival_sec'] >= e['route_hazard_closure_sec']
+        for e in events if e['event'] == 'pool_pickup_rejected_hazard')
     counts = Counter(row['kind'] for row in vehicles.values())
     checks['fleet_count'] = counts['drt'] == setting['fleet']
     branch = source.get('capacity_branch', 'full') if purpose == 'fixture' else None
@@ -426,9 +504,55 @@ def validate_run(binding, run_id, purpose, reference=None):
         checks['background_conservation'] = audit_background(vehicles, events, census_state['background'])
         checks['arrival_decisions'] = audit_arrival_decisions(
             events, {vid for vid, row in vehicles.items() if row['kind'] in ('car', 'drt')})
-        checks['eligible_exit_targets'] = audit_exit_targets(
-            events, eligible, v2['outflow']['accepted_boundary_classification'] or {}) and set(
+        # Kinu bridge feet are a separate exit kind, eligible in every exit version.
+        feet = {r['terminal_id'] for r in read_csv(inputs / EVIDENCE_FILES['feet'])}
+        directions = {r['terminal_id']: r['direction'] for r in read_csv(inputs / EVIDENCE_FILES['directions'])}
+        checks['bridge_foot_exits'] = (bool(feet) and not feet & eligible
+                                       and set(manifest['bridge_foot_exits']) == feet
+                                       and all(directions.get(t) == 'W' for t in feet))
+        checks['eligible_exit_targets'] = audit_exit_targets(events, eligible, directions, feet) and set(
             manifest['eligible_exits']) == eligible
+        checks['evidence_versions'] = all(manifest.get(key) == setting[key] for key in (
+            'departure_version', 'admin_closure_version', 'vehicle_type_version'))
+        sampling = inputs / 'background_sampling' / 'summary.json'
+        # A real-network run without the sampling record fails; it is never skipped silently.
+        if sampling.exists():
+            summary = json.loads(sampling.read_text(encoding='utf-8'))
+            # routeSampler output = background_routes.csv rows (per class), before the setting's factor.
+            checks['background_sampler_conservation'] = sampler_conserved(
+                summary, read_csv(inputs / EVIDENCE_FILES['background']))
+            # JD-20261213 item 5: rows from or to an end closed at the start are not generated.
+            all_rows = [dict(entry_edge=r['entry_edge'], exit_edge=r['exit_edge'], class_id=r['class_id'],
+                             count=int(r['count']), hour_start_sec=int(r['hour_start_sec']))
+                        for r in read_csv(inputs / EVIDENCE_FILES['background'])]
+            closed = start_closed_edges(read_csv(inputs / 'hazard.csv'), read_csv(inputs / EVIDENCE_FILES['admin']),
+                                        setting['admin_closure_version'])
+            kept, dropped = split_background(all_rows, closed)
+            record = inputs / EVIDENCE_FILES['background_dropped']
+            recorded = [r for r in read_csv(record) if r['admin_closure_version'] == setting['admin_closure_version']
+                        ] if record.exists() else None
+            checks['background_start_closure'] = (
+                census_state['background']['registered'] == sum(r['count'] for r in kept)
+                and census_state['background']['dropped_at_start'] == sum(r['count'] for r in dropped)
+                and (purpose == 'fixture' or (recorded is not None and sorted(
+                    (r['entry_edge'], r['exit_edge'], r['class_id'], int(r['hour_start_sec']), int(r['count']))
+                    for r in recorded) == sorted((r['entry_edge'], r['exit_edge'], r['class_id'],
+                                                  r['hour_start_sec'], r['count']) for r in dropped))))
+            checks['background_sampler_fit'] = sampler_fit_passes(summary, v2['background_sampler'])
+        else:
+            checks['background_sampler_conservation'] = False
+            checks['background_sampler_fit'] = False
+        if purpose != 'fixture':
+            # Background cars enter and leave only at the registered background endpoints (their own kind).
+            ends = read_csv(inputs / EVIDENCE_FILES['endpoints']) if (inputs / EVIDENCE_FILES['endpoints']).exists() else []
+            entries = {r['edge_id'] for r in ends if r['role'] == 'entry'}
+            leaves = {r['edge_id'] for r in ends if r['role'] == 'exit'}
+            exits = {r['terminal_id'] for r in read_csv(inputs / 'terminals.csv') if r['kind'] == 'boundary_exit'}
+            checks['background_endpoints'] = bool(ends) and all(
+                r['kind'] == v2['background_routes']['endpoint_kind'] and r['kind'] != 'boundary_exit'
+                and r['end_id'] not in exits for r in ends) and all(
+                r['entry_edge'] in entries and r['exit_edge'] in leaves
+                for r in read_csv(inputs / EVIDENCE_FILES['background']))
         checks['fleet_composition'] = audit_fleet(vehicles, setting, v2['fleet_composition'])
         # Gate for fixtures, real-network smokes and core runs alike: a missed approach decision fails.
         if recheck:
@@ -447,9 +571,9 @@ def validate_run(binding, run_id, purpose, reference=None):
         math.isclose(float(trip['routeLength']), float(vehicles[vid]['distance_m']), rel_tol=0, abs_tol=1e-6)
         and 'teleport' not in trip.get('vaporized', '').lower()
         for vid, trip in trips.items()))
-    checks['native_and_subscription_gates'] = ((folder / 'sumo_errors.log').stat().st_size == 0
-        and all(census_state['counts'][key] == 0 for key in (
-            'teleports', 'collisions', 'missing_vehicle_subscriptions', 'missing_person_subscriptions')))
+    native_text = (folder / 'sumo_errors.log').read_text(encoding='utf-8')
+    braking_targets = braking_frame_times(native_text, step)
+    braking_frames = defaultdict(list)
     checks['simulation_clock'] = (census_state['counts']['steps'] == end / step
         and all(0 <= event['time_sec'] <= end for event in events)
         and all(a['time_sec'] <= b['time_sec'] for a, b in zip(events, events[1:])))
@@ -467,12 +591,32 @@ def validate_run(binding, run_id, purpose, reference=None):
     actor_invalid = False
     for row in read_gzip_rows(folder / 'actor_observations.csv.gz'):
         actor, kind = row['actor_id'], row['kind']
+        if float(row['time_sec']) in braking_targets.get(actor, ()):
+            braking_frames[actor].append(dict(row))
         actor_invalid |= (actor not in people if kind == 'walk'
                           else actor not in vehicles or vehicles[actor]['kind'] != kind)
         if (kind == 'drt' and row['road_id'] == source['depot_edge'] and row['observation_kind'] == 'parked'
                 and int(row['stop_state']) & 2):
             parked_at_depot[row['time_sec']].add(actor)
     checks['known_actor_observations'] = not actor_invalid
+    # JD-20261213-v2-verify1 item 4: v1's actor-stream audit (10 checks), with the v2 differences listed
+    # in jdrt_v2_actor_audit.py. As in v1, a braking warning is classified only if this audit passed.
+    actor_report = audit_actor_stream(folder, manifest, cfg, events)
+    report['actor_stream'] = {k: v for k, v in actor_report.items()
+                              if k not in ('vkt', 'removal_observations', 'native_braking_observations')}
+    checks['actor_stream'] = actor_report['status'] == 'PASS'
+    # JD-20261213-v2-braking-rule: the v1 registered classification, unchanged. A native log passes only
+    # if every line is an emergency-braking warning that v1's receipt classifies (DIAGNOSTIC_MATCH).
+    braking_settings = (native_braking_settings(manifest) if re.search(NATIVE_BRAKING_PATTERN, native_text)
+                        else None)
+    classified, unclassified = classify_native_log(
+        native_text, braking_frames, step, braking_settings,
+        checks['known_actor_observations'] and checks['actor_stream'])
+    report['native_log'] = dict(classified=classified, unclassified=unclassified,
+                                braking_settings_bound=braking_settings is not None)
+    checks['native_and_subscription_gates'] = (not unclassified
+        and all(census_state['counts'][key] == 0 for key in (
+            'teleports', 'collisions', 'missing_vehicle_subscriptions', 'missing_person_subscriptions')))
     simultaneous = max(map(len, parked_at_depot.values()), default=0)
     if purpose == 'fixture':
         decided = [e for e in events if e['event'] == 'facility_arrival_decision' and e['decision'] == 'full_to_exit']
@@ -529,19 +673,37 @@ def validate_run(binding, run_id, purpose, reference=None):
                 and pairs['released'] == pairs['open_at_horizon'] == 0)
         else:
             raise ValueError('Unknown fixture capacity branch')
-        # K3: the fixture's drawn direction has no exit, so the car must fall back to the nearest one.
+        # K3: the fixture's south has no exit, so that car must fall back to the nearest one.
         checks['fixture_directional_fallback'] = any(
             e['event'] == 'outflow_destination' and e['rule'] == 'directional_fallback_nearest'
-            and e['terminal_id'] for e in events) and any(
+            and e['direction'] == 'S' and e['terminal_id'] for e in events) and any(
             e['event'] == 'terminal_reassigned' and e.get('reason') == 'directional_fallback_nearest' for e in events)
+        # K3: the west-bound car takes the Kinu bridge foot and leaves the domain there.
+        west = [e for e in events if e['event'] == 'outflow_destination' and e['direction'] == 'W']
+        checks['fixture_bridge_foot'] = bool(west) and all(
+            e['rule'] == 'directional_exit' and e['terminal_id'] in feet for e in west) and all(
+            people[pid]['status'] == 'boundary_exit' for e in west for pid, row in people.items()
+            if row['vehicle_id'] == e['vehicle_id'])
+        # The south-drawn car and every capacity-overflow re-route go to non-foot exits.
+        south = [e for e in events if e['event'] == 'outflow_destination' and e['direction'] == 'S']
+        overflow = [e for e in events if e['event'] == 'terminal_reassigned' and e.get('reason') in (
+            'private_capacity_overflow', 'drt_capacity_overflow')]
+        checks['fixture_feet_west_only'] = bool(south) and all(
+            e['terminal_id'] and e['terminal_id'] not in feet for e in south + overflow) and (
+            bool(overflow) or branch != 'full')
         checks['fixture_background_reroute'] = any(e['event'] == 'background_reroute' for e in events)
         checks['fixture_background_scaled'] = census_state['background']['scaled'] == math.floor(
             census_state['background']['registered'] * census_state['background']['factor'] + .5)
-        if setting['pool'] > 1 and not setting['type4_first']:
+        if setting['pool'] > 1 and not setting['type4_first'] and not recheck:
             # As before (old C4 only): with Q the pooled pickup jumps to the farther Type4 origin
             # on the one-way synthetic edge, so the Type3 request behind it cannot be reached.
             checks['fixture_three_onboard'] = max(maximum.values(), default=0) == max(
                 int(row['passenger_capacity']) for row in vehicles.values() if row['kind'] == 'drt')
+        if setting['pool'] > 1 and not setting['type4_first'] and recheck:
+            # Recheck branches close the pickup edge at 180 s: one pooled stop is added, the next refused.
+            checks['fixture_pool_hazard_guard'] = (
+                any(e['event'] == 'pool_pickup_added' for e in events)
+                and any(e['event'] == 'pool_pickup_rejected_hazard' for e in events))
         if setting['overflow_drt'] and branch == 'full':
             checks['fixture_drt_overflow'] = any(e['event'] == 'terminal_reassigned'
                 and e.get('reason') == 'drt_capacity_overflow' for e in events) and any(
@@ -558,3 +720,64 @@ def validate_run(binding, run_id, purpose, reference=None):
                   observed_simultaneous_depot_parking=simultaneous, vehicle_counts=dict(counts),
                   maximum_onboard=max(maximum.values(), default=0))
     return report
+
+
+def braking_frame_times(text, step_sec):
+    """Actor -> the three native frame times around each emergency-braking warning (as v1)."""
+    targets = defaultdict(set)
+    for line in text.splitlines():
+        match = re.fullmatch(NATIVE_BRAKING_PATTERN, line)
+        if match:
+            at = float(match[6])
+            targets[match[1]].update((at - step_sec, at, at + step_sec))
+    return targets
+
+
+def classify_native_log(text, frames_by_actor, step_sec, settings, actor_audit_passed):
+    """v1 rule (`audit_native_logs` braking branch): classify a warning only with v1's receipt.
+
+    Conditions kept from v1: the line occurs once, the actor audit passed, the supported native
+    settings are bound, and three consecutive frames of the actor give DIAGNOSTIC_MATCH within the
+    observed emergency limit. Any other line (errors, other warnings) stays unclassified.
+    """
+    counts = Counter(text.splitlines())
+    classified, unclassified = [], []
+    for line in text.splitlines():
+        match = re.fullmatch(NATIVE_BRAKING_PATTERN, line)
+        if match is None:
+            unclassified.append(line)
+            continue
+        at = float(match[6])
+        frames = sorted((r for r in frames_by_actor.get(match[1], [])
+                         if float(r['time_sec']) in (at - step_sec, at, at + step_sec)),
+                        key=lambda r: float(r['time_sec']))
+        receipt = (background_braking_receipt(line, frames, step_sec, settings)
+                   if actor_audit_passed and counts[line] == 1 else None)
+        if receipt is None:
+            unclassified.append(line)
+        else:
+            classified.append({'raw': line, **receipt})
+    return classified, unclassified
+
+
+BACKGROUND_KIND = 'background'
+# v1's consistency check admits only kinds ('car', 'drt'); background cars are passenger cars too.
+V1_ADMITTED_PROXY_KIND = 'car'
+
+
+def background_braking_receipt(line, frames, step_sec, settings):
+    """v1 receipt, extended to background cars (JD-20261213-v2-braking-background-adopted).
+
+    Frames whose kind is uniformly 'background' are copied with kind 'car' so that v1's
+    unchanged physical conditions decide; the evidence keeps the recorded frames. Any other
+    kind mix goes to v1 as recorded.
+    """
+    kinds = {row.get('kind') for row in frames}
+    if kinds != {BACKGROUND_KIND}:
+        return native_braking_receipt(line, frames, step_sec, settings)
+    proxies = [{**row, 'kind': V1_ADMITTED_PROXY_KIND} for row in frames]
+    receipt = native_braking_receipt(line, proxies, step_sec, settings)
+    if receipt is None:
+        return None
+    return {**receipt, 'evidence': [dict(row) for row in frames], 'actor_kind': BACKGROUND_KIND,
+            'scope_extension': 'v2_background_kind_admitted_v1_physics_unchanged'}

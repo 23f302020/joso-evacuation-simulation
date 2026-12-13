@@ -16,10 +16,11 @@ from scripts.jdrt_choice_toolchain import resolve_choice_toolchain, load_choice_
 from scripts.jdrt.full_run import summarize_sumo_error_log
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha
 from scripts.jdrt_choice_policy import candidate_checks, hash_number, request_transition, unboarded_expired
+from scripts.jdrt_v2_evidence import foot_position, load_for_setting, stop_dwell
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
 from scripts.jdrt_v2_policy import (
     FacilityCapacity, Pickup, add_pickup, departure, execution_window, fleet_classes, merge_closures,
-    outflow_exit, passenger_seats_bound, primary_outcome, priority_order, scale_background, timed_departures,
+    outflow_exit, passenger_seats_bound, pool_hazard_clear, primary_outcome, priority_order, scale_background, timed_departures,
 )
 from scripts.jdrt_v2_runtime import checked_directory
 from scripts.jdrt_realtime_choice import (
@@ -68,9 +69,17 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
     # In the native fixture, dwell times describe synthetic service only.
     board_time = parameters['operation']['boarding_sec']
     alight_time = parameters['operation']['alighting_sec']
+
+    def alight_duration(people):
+        return alight_time * people
     if modern and setting['pool'] > 1:
-        board_time = v2['pool_dwell']['boarding_per_person_sec']
-        alight_time = v2['pool_dwell']['alighting_per_person_sec']
+        # P (2026-12-12, JD-20261212-v2-dwell-census-direction): each stop costs the v1 first-person
+        # time (300 s) plus the time of each further person. A pickup serves one person; the
+        # drop-off at the shelter serves the whole crew at once.
+        board_time = stop_dwell(v2['pool_dwell'], 1, board_time)
+
+        def alight_duration(people):
+            return stop_dwell(v2['pool_dwell'], people, alight_time)
     implementation = binding.implementation
     pedestrian_options = pedestrian_squeeze_options(parameters['native_diagnostic_observation_contract'])
     if not pedestrian_options:
@@ -119,7 +128,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
         # Legacy B0/B1 keep the v1 population; modern settings read their warning-home population.
         population_prefix = f"pop_{setting['warning_home']}_" if modern else ''
         realized = read_csv(directory / f'{population_prefix}common_realization_seed{seed}.csv')
-        eligible_exits = None
+        eligible_exits, foot_exits = None, set()
         if modern:
             # The setting's exit version (basis or a buffered sensitivity) names the eligible column.
             version = setting['exit_version']
@@ -129,6 +138,24 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 directory / v2['outside_safety']['version_file']) if r['eligible_' + version] == 'True'}
             if not eligible_exits:
                 raise ValueError('Exit version has no eligible exit')
+            # Evidence tables of this setting (departure, K7, K3 directions, Kinu bridge feet, K2).
+            evidence = load_for_setting(directory, v2, setting)
+            graph_lengths = json.loads((directory / 'graphs.json').read_text(encoding='utf-8'))['passenger']['nodes']
+            for foot in evidence['feet']:
+                # Bridge feet are a separate exit kind, eligible in every exit version; closure follows hazard.
+                if foot['terminal_id'] in terminals or foot['edge_id'] not in graph_lengths:
+                    raise ValueError('Invalid Kinu bridge foot ' + foot['terminal_id'])
+                terminals[foot['terminal_id']] = dict(terminal_id=foot['terminal_id'], kind='boundary_exit',
+                                                      edge_id=foot['edge_id'], exit_kind=foot['exit_kind'])
+                positions['terminal', foot['terminal_id']] = dict(
+                    car_pos_m=foot_position(graph_lengths[foot['edge_id']]['length']), pedestrian_pos_m='')
+                # Feet are destinations for west-bound cars only (2026-12-12): never part of the
+                # 13/4-exit list used by the K3 fallback and by K4/W overflow re-routing.
+                foot_exits.add(foot['terminal_id'])
+            manifest.update(departure_version=setting['departure_version'],
+                            admin_closure_version=setting['admin_closure_version'],
+                            vehicle_type_version=setting['vehicle_type_version'],
+                            bridge_foot_exits=sorted(f['terminal_id'] for f in evidence['feet']))
             initial_occupancy = v2['initial_occupancy']['levels'][setting['occupancy']]
             home = v2['warning_home']['levels'][setting['warning_home']]
             manifest.update(population_file=f'{population_prefix}common_realization_seed{seed}.csv',
@@ -148,8 +175,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             p['selected_jdrt'] = scenario != 'R0' and p['intent_' + str(cell['demand_level'])] == 'True'
             if modern:
                 key = p['vehicle_id'] or p['person_id']
-                zone = v2['departure']['zones'][p['origin_id']]
-                curve = v2['departure']['curves'][zone]
+                zone = evidence['zones'][p['origin_id']]
+                curve = evidence['curves'][zone]
                 if key not in readiness:
                     fraction = (hash_number(seed, key, 'ready') >> 203) / (1 << 53)
                     readiness[key] = departure(fraction, curve['points'], curve['eventual_fraction'],
@@ -218,9 +245,11 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             attrs['travel_sec'] = attrs['free_sec']
         original_nodes = {mode: set(g) for mode, g in graphs.items()}
         true_times = {(r['edge_id'], r['mode']): int(r['closure_sec']) for r in hazards if r['closure_sec'] != ''}
+        # Pooling guard (JD-20261213 item 4) reads the hazard closures only, as registered.
+        hazard_passenger = {edge: at for (edge, mode), at in true_times.items() if mode == 'passenger'}
         if modern:
             authority = {}
-            for row in v2['administrative_closure_edges']:
+            for row in evidence['admin']:
                 key = row['edge_id'], row['mode']
                 authority[key] = min(authority.get(key, math.inf), row['closure_sec'])
             if any(edge not in original_nodes[mode] for edge, mode in authority):
@@ -255,15 +284,18 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 vehicles[f'choice_drt_{i}'].update(vehicle_class=classes[i], capacity=drt_types[classes[i]])
         background_counts = {}
         if modern:
-            background_rows = scale_background(v2['background_routes'], home['background_factor'])
+            if evidence['background'] is None:
+                raise ValueError('Background routes are pending evidence')
+            background_rows = scale_background(evidence['background'], home['background_factor'])
             background_counts = dict(factor=home['background_factor'],
                                      registered=sum(r['registered_count'] for r in background_rows),
-                                     scaled=sum(r['count'] for r in background_rows), created=0)
+                                     scaled=sum(r['count'] for r in background_rows), created=0,
+                                     dropped_at_start=sum(r['count'] for r in evidence['background_dropped']))
             for index, row in enumerate(background_rows):
                 inbound, outbound = row['entry_edge'], row['exit_edge']
                 if inbound not in graphs['passenger'] or outbound not in graphs['passenger'] or inbound == outbound:
                     raise ValueError('Invalid background entry/exit pair')
-                if row['class_id'] not in v2['background_vehicle_types']:
+                if row['class_id'] not in evidence['vehicle_types']:
                     raise ValueError('Unregistered background vehicle class')
                 # Hour start uses the simulation clock, so the first incomplete hour can start below zero.
                 hour_start = row['hour_start_sec']
@@ -299,7 +331,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                           length=str(parameters['operation']['vehicle_length_m']), minGap=str(parameters['operation']['min_gap_m']),
                           personCapacity=str(parameters['operation']['passenger_capacity']))
         if modern:
-            for key, attributes in v2['background_vehicle_types'].items():
+            for key, attributes in evidence['vehicle_types'].items():
                 if not attributes.keys() <= {'length', 'minGap', 'maxSpeed', 'speedFactor'}:
                     raise ValueError('Unexpected background vehicle attributes')
                 ET.SubElement(route_xml, 'vType', id='background_' + key, vClass='passenger',
@@ -409,6 +441,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 raise ValueError('Exit classification names an unknown boundary exit')
             # K3/K4/W destinations are limited to exits outside the estimated flood extent.
             exits = [key for key in exits if key in eligible_exits]
+            if foot_exits & set(exits):
+                raise ValueError('A Kinu bridge foot is listed as an eligible exit')
         arrival_claims = {}
         latest_v, latest_p, pending_arrivals = {}, {}, []
         cycle, route_counter = 0, 0
@@ -695,17 +729,25 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 origin = origins[p['origin_id']]['edge_id']
                 origin_pos = point('origin', p['origin_id'], 'passenger')
                 path, pickup = vehicle_path(vid, origin, origin_pos, 'travel_sec', trace=False)
-                _, delivery = positioned_car_route(graphs['passenger'], origin, destination(pid), origin_pos,
+                delivery_path, delivery = positioned_car_route(graphs['passenger'], origin, destination(pid), origin_pos,
                     point('terminal', terminal, 'passenger'), 'travel_sec')
-                completion = now + pickup + board_time + delivery + alight_time * (len(v['members']) + 1)
+                arrival = now + pickup + board_time + delivery
+                completion = arrival + alight_duration(len(v['members']) + 1)
+                # People already on board must be expected to arrive before any hazard closure on the route.
+                route_edges = list(path) + list(delivery_path)
+                clear, earliest = pool_hazard_clear(arrival, route_edges, hazard_passenger)
+                if not clear:
+                    event(now, 'pool_pickup_rejected_hazard', person_id=pid, vehicle_id=vid,
+                          estimated_arrival_sec=arrival, route_hazard_closure_sec=earliest)
+                    continue
                 proposed = Pickup(pid, terminal, now + pickup, p['deadline_sec'])
                 if add_pickup(pick_records, proposed, v['capacity'], completion, end) is not None:
                     key = (-int(setting['type4_first'] and p['person_type'] == 'type4'),
                            p['ready_sec'], pickup, pid)
-                    options.append((key, pid, origin_pos, proposed, completion))
+                    options.append((key, pid, origin_pos, proposed, completion, arrival, earliest, route_edges))
             if not options:
                 return False
-            _, pid, origin_pos, proposed, completion = min(options)
+            _, pid, origin_pos, proposed, completion, arrival, earliest, route_edges = min(options)
             path, _ = vehicle_path(vid, origins[people[pid]['origin_id']]['edge_id'], origin_pos, 'travel_sec')
             bus_route(vid, path, now, origin_pos)
             v.update(status='pickup', active_person=pid)
@@ -716,7 +758,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             waiting.remove(pid)
             event(now, 'pool_pickup_added', person_id=pid, vehicle_id=vid, terminal_id=terminal,
                   current_members=list(v['members']), estimated_pickup_sec=proposed.start,
-                  estimated_completion_sec=completion, deadline_sec=proposed.deadline)
+                  estimated_completion_sec=completion, deadline_sec=proposed.deadline,
+                  estimated_arrival_sec=arrival, route_hazard_closure_sec=earliest, route_edges=route_edges)
             return True
 
         def observe_transition(actor, mode, edge, now, path, observed_index=None):
@@ -900,7 +943,8 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                 if v['kind'] == 'background' and v['status'] == 'not_ready' and v['ready_sec'] <= now:
                     origin, target = v['entry_edge'], v['exit_edge']
                     origin_position = float(parameters['position_contract']['minimum_front_pos_m'])
-                    target_position = graphs['passenger'].nodes[target]['length'] - 1 if target in graphs['passenger'] else 0
+                    # One metre before the end, as for exits; 0 m on edges shorter than 1 m (bridge gaps).
+                    target_position = foot_position(graphs['passenger'].nodes[target]['length']) if target in graphs['passenger'] else 0
                     path, _ = positioned_car_route(graphs['passenger'], origin, target, origin_position, target_position)
                     if not path:
                         v['status'] = 'stranded'
@@ -940,11 +984,13 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                             return positioned_car_route(
                                 graphs['passenger'], origin, terminals[key]['edge_id'], origin_position,
                                 point('terminal', key, 'passenger'), 'length')
-                        classification = v2['outflow']['accepted_boundary_classification']
+                        classification = evidence['directions']
                         in_direction = [key for key in exits if classification.get(key) == direction]
-                        # No open exit in the drawn direction -> nearest eligible exit in any direction.
+                        # West-bound cars may also take a Kinu bridge foot; no other direction does.
+                        drawn = in_direction + sorted(k for k in foot_exits if classification.get(k) == direction)
+                        # No open exit in the drawn direction -> nearest of the 13/4 exits in another direction.
                         target, path, rule = outflow_exit(
-                            exit_candidates(route_to, in_direction),
+                            exit_candidates(route_to, drawn),
                             lambda: exit_candidates(route_to, [k for k in exits if k not in in_direction]))
                         event(now, 'outflow_destination', vehicle_id=vid, direction=direction, rule=rule,
                               terminal_id=target, open_in_direction=rule == 'directional_exit')
@@ -1026,7 +1072,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                         person_state(member, 'boarding' if boarding else 'alighting', now)
                         event(now, trigger, person_id=member, vehicle_id=vid)
                     v.update(status='boarding' if boarding else 'alighting',
-                             until_sec=now + (board_time if boarding else alight_time * len(party)))
+                             until_sec=now + (board_time if boarding else alight_duration(len(party))))
                 elif v['status'] == 'boarding' and now >= v['until_sec']:
                     pid = v['active_person']
                     if not modern:
@@ -1116,7 +1162,7 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
                             delivery_path, delivery = route_cache[key]
                             remaining = min((forecast.get(n, math.inf) - now for n in pickup_path + delivery_path), default=math.inf) if forecast is not None else None
                             check = candidate_checks(now, pickup, delivery, p['deadline_sec'], end,
-                                board_time, alight_time,
+                                board_time, alight_duration(1),
                                 parameters['operation']['margin_sec'], remaining)
                             c = {'cycle': cycle, 'stage': cycle_info['stages'], 'time_sec': now, 'vehicle_id': vid,
                                 'person_id': pid, 'pickup_sec': pickup, 'delivery_sec': delivery,
@@ -1392,6 +1438,13 @@ def run(cell_id, run_id, *, binding, purpose='smoke', smoke_end=1800, full_cohor
             summary['type4_outcomes'] = dict(Counter(primary_outcome(p['status'])
                                                      for p in people.values() if p['person_type'] == 'type4'))
             summary['type4_denominator'] = sum(1 for p in people.values() if p['person_type'] == 'type4')
+            # Item 5 (2026-12-12): boundary exits are a separate success class (safety unconfirmed);
+            # the count without them is reported alongside.
+            outcomes = summary['type4_outcomes']
+            summary['type4_success_reporting'] = dict(
+                boundary_exit_rule=v2['outside_safety']['boundary_exit_counts_as_success'],
+                admitted_or_boundary_exit=outcomes.get('admitted', 0) + outcomes.get('boundary_exit', 0),
+                admitted_only=outcomes.get('admitted', 0))
             summary['background'] = dict(background_counts, final_states=dict(Counter(
                 v['status'] for v in vehicles.values() if v['kind'] == 'background')))
         manifest.update(status='COMPLETED', finished_at_jst=stamp(), summary=summary,
