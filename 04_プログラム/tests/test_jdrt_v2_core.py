@@ -578,6 +578,8 @@ class ViewAndPlanTests(unittest.TestCase):
         view = core.series_view(self.root, 'rehearsal', 'p1', core_config=self.cfg)
         self.assertEqual((view.protocol, view.purpose, view.research, view.end_sec), ('pv2_reh', 'rehearsal', False, 300))
         self.assertTrue(view.record_files[0].is_relative_to(view.workspace))
+        # The parent loop reads the ledger before the first cell: the plan creates it empty.
+        self.assertEqual(view.record_files[-1].read_bytes(), b'')
         with self.assertRaises(FileExistsError):
             core.create_plan(self.root, self.cfg, 'p1', 'in1', available, duration=21600)
         for kwargs in ({'end_sec': 0}, {'end_sec': 21601}, {'cell_ids': ['missing']}, {'cell_count': 0}):

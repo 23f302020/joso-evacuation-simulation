@@ -325,6 +325,9 @@ def create_plan(root, cfg, plan_id, input_id, available_cells, cell_ids=None, ce
     with (folder / 'plan.json').open('x', encoding='utf-8', newline='') as stream:
         json.dump(plan, stream, ensure_ascii=False, indent=2)
         stream.write('\n')
+    # The parent loop reads the ledger before the first cell; an absent ledger stops it as unreadable.
+    (folder / 'records').mkdir(exist_ok=True)
+    (folder / 'records' / 'rehearsal_ledger.jsonl').open('xb').close()
     return plan
 
 
