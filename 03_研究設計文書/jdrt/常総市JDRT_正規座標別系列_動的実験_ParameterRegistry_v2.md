@@ -286,7 +286,7 @@ H27道路交通センサス `kasyo08.csv`（UTF-8 BOM）と `zkntrf08.csv`（CP9
 
 - 設定の `status`：`FORMAL_REGISTERED` にした（2026-12-14 ユーザー決定。原文「おすすめで」。台帳 JD-20261214-v2-formal-registration）。
 - 設定 `outside_safety.reporting`：PAP の4区分に合わせた（上の「域外へ出た人」の節）。
-- 入力と証跡：設定の SHA が変わったので、入力（draft15）と証跡（fixture・smoke・再生・図40・preflight）を取り直す（設計 §3 の2）。
+- 入力と証跡：設定の SHA が変わったので、入力（draft16 の予定。draft15 までは登録前の設定で作った）と証跡（fixture・smoke・再生・図40・preflight）を取り直す（設計 §3 の2）。
 - 学校PCの v1 の照合相手：学校PCの報告（core 設定 `reference_workspace_note`）では、70件・10セルの相手がそろう。開発PCからは確かめていない。
 
 [PAP](常総市JDRT_正規座標別系列_動的実験_PAP_v2.md) · [機械設定](../../04_プログラム/config/jdrt_corrected_dynamic_v2.json) · [core の実行設定](../../04_プログラム/config/jdrt_corrected_dynamic_v2_core.json) · [Registry v2案（元にした案）](常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2案.md)
