@@ -1,6 +1,6 @@
 {
   "series_id": "joso_jdrt_corrected_dynamic_v2",
-  "status": "PENDING_EVIDENCE",
+  "status": "FORMAL_REGISTERED",
   "simulation_authorized": false,
   "settings": {
     "B0":     {"legacy": true,  "fleet": 0,  "pool": 1, "type4_first": false, "overflow_drt": false},
@@ -208,7 +208,7 @@
       "basis": {"max_buffer_m": 0, "rule": "outside_in_both_views"},
       "buffer50": {"max_buffer_m": 50, "rule": "farther_than_max_buffer_m_from_the_union_view", "decision": "JD-20261212-v2-exit-basis-13-sens50 sensitivity guide value, not an evidenced distance"}
     },
-    "reporting": "three_categories_admitted_exited_left_behind",
+    "reporting": "four_categories_admitted_exited_pre_start_evacuated_left_behind",
     "boundary_exit_counts_as_success": "separate_class_success_safety_unconfirmed",
     "boundary_exit_reporting": "JD-20261212-v2-evidence-adopted item 5: counted as success in its own class apart from shelters; the share without boundary exits is reported alongside (evidence/C/C3_域外の扱い.md)"
   }

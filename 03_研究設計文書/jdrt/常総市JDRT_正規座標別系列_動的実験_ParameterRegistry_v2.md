@@ -2,7 +2,7 @@
 
 2026-12-14 作成（Claude Opus 5.5）。[Registry v2案](常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2案.md)（2026-12-12、同日に Claude（Opus 5.5）が方針の正本 2026-12-12 版に合わせて改訂、以後 2026-12-13 まで追記）を元にした正式名の版。系列は `joso_jdrt_corrected_dynamic_v2`。
 
-- 状態：正式登録の commit（`06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json`）を待つ版。**まだ登録していない。** 登録するかどうかはユーザーの判断。
+- 状態：**正式登録した版**（2026-12-14 ユーザー決定。原文「おすすめで」。台帳 JD-20261214-v2-formal-registration）。登録の記録は `06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json`。この文書・機械設定・core の実行設定の SHA をそこに残した。どれかを変えたら、登録のやり直しになる。
 - 案からの変更：2026-12-14 のユーザー決定3点（原文「おすすめで」、台帳 JD-20261214-v2-three-decisions）を入れた。設定と台帳で決まっていた値に合わせて、古い候補の記述（`PENDING_EVIDENCE`・「案」・未確認）を直した。古い記述のうち経緯として残すものは「置き換え前の記録」と書いた。
 - 値の正本は機械設定（`04_プログラム/config/jdrt_corrected_dynamic_v2.json`。本実験の実行の設定は `jdrt_corrected_dynamic_v2_core.json`）。設定の空欄は JSON の `null` とし、根拠待ちの一覧は preflight で再計算する。出発・流入・閉鎖の候補資料と、技術 fixture 専用値を研究値から区別する。
 
@@ -121,7 +121,7 @@
   - 避難所とは別の3つ目の区分「成功（安全は未確認）」。設定 `outside_safety.boundary_exit_counts_as_success` ＝ `separate_class_success_safety_unconfirmed` を、そのまま正式の値とする。
   - core 設定の `user_decisions.boundary_exit_counts_as_success` も同じ値。preflight は、この2つが同じかを確かめる（違えば READY にしない）。決定を変えるときは設定を変える。
   - 報告は避難所と分ける。域外へ出た人を除いた割合も一緒に載せる。PAP の4区分（避難所に入った／域外へ出た／開始前に避難済み／逃げ遅れ）は変えない。
-  - 未解決の食い違い：設定 `outside_safety.reporting` の文字列は `three_categories_admitted_exited_left_behind`（3区分）のまま。PAP は「開始前に避難済み」を足した4区分で報告する（分母の定め `primary_denominator` は開始前の避難者を別の区分にしている）。設定は変えていない（下の「残っていること」）。
+  - 報告の区分：設定 `outside_safety.reporting` を、PAP の4区分に合わせて `four_categories_admitted_exited_pre_start_evacuated_left_behind` に直した（正式登録の commit で。それまでは3区分の文字列で、PAP・分母の定め `primary_denominator` と食い違っていた）。この文字列はコードが読まない名札で、結果は変わらない。判断：登録で設定と PAP を固めるので、登録する組の中に食い違いを残さないほうを選んだ（台帳 JD-20261214-v2-formal-registration）。
 
 ## 固定入力と時計
 
@@ -282,10 +282,11 @@ H27道路交通センサス `kasyo08.csv`（UTF-8 BOM）と `zkntrf08.csv`（CP9
 - 改行：設定・記録・正式登録・この Registry と PAP は、SHA で縛るので改行を変換しない（`.gitattributes` の `-text`）。
 - 練習の系列（rehearsal）：`joso_jdrt_corrected_dynamic_v2_rehearsal`。研究には記録できない。
 
-## 残っていること（2026-12-14 時点）
+## 残っていること（2026-12-14 正式登録の時点）
 
-- 設定の `status`（今は `PENDING_EVIDENCE`）を変えるか：ユーザー判断待ち（設計 §3 の1）。
-- 設定 `outside_safety.reporting` の文字列（3区分）と、PAP の4区分の食い違い：設定は変えていない。
+- 設定の `status`：`FORMAL_REGISTERED` にした（2026-12-14 ユーザー決定。原文「おすすめで」。台帳 JD-20261214-v2-formal-registration）。
+- 設定 `outside_safety.reporting`：PAP の4区分に合わせた（上の「域外へ出た人」の節）。
+- 入力と証跡：設定の SHA が変わったので、入力（draft15）と証跡（fixture・smoke・再生・図40・preflight）を取り直す（設計 §3 の2）。
 - 学校PCの v1 の照合相手：学校PCの報告（core 設定 `reference_workspace_note`）では、70件・10セルの相手がそろう。開発PCからは確かめていない。
 
 [PAP](常総市JDRT_正規座標別系列_動的実験_PAP_v2.md) · [機械設定](../../04_プログラム/config/jdrt_corrected_dynamic_v2.json) · [core の実行設定](../../04_プログラム/config/jdrt_corrected_dynamic_v2_core.json) · [Registry v2案（元にした案）](常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2案.md)

@@ -2,7 +2,7 @@
 
 2026-12-14 作成（Claude Opus 5.5）。[PAP v2案](常総市JDRT_正規座標別系列_動的実験_PAP_v2案.md)（2026-12-12 改訂）を元にした正式名の版。系列は `joso_jdrt_corrected_dynamic_v2`。
 
-- 状態：正式登録の commit（`06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json`）を待つ版。**まだ登録していない。** 登録するかどうかはユーザーの判断。
+- 状態：**正式登録した版**（2026-12-14 ユーザー決定。原文「おすすめで」。台帳 JD-20261214-v2-formal-registration）。登録の記録は `06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json`。この文書・機械設定・core の実行設定の SHA をそこに残した。どれかを変えたら、登録のやり直しになる。
 - 案からの変更：2026-12-14 のユーザー決定3点（原文「おすすめで」、台帳 JD-20261214-v2-three-decisions）を入れた。設定（`04_プログラム/config/jdrt_corrected_dynamic_v2.json`・`jdrt_corrected_dynamic_v2_core.json`）と台帳で決まっていた値に合わせて、古い記述を直した。
 - 方針と食い違うときは [方針の正本](常総市JDRT_正規座標別系列_v2_方針_正本_20261212.md) を優先する。ただし、この作業ツリーの方針の正本の写しは古い（台数が 4・8・12台のままで、「現在地」の節が無い）。研究リポジトリの方針の正本と、台帳の決定を正とする。
 
@@ -136,7 +136,7 @@ seed の順は 23423、42、1、7、101。各設定×5 seed。
 
 入力の SHA と人数会計、純粋ロジックと反例テスト、技術 fixture、各設定の初回 seed の smoke、B0/B1 の同じ seed の再現、車庫の最大台数の試験を、独立の検証器で確かめる。teleport、collision、閉鎖辺への進入、購読の欠測を検査する。
 
-- 設定の `status` は `PENDING_EVIDENCE` のまま、`simulation_authorized` は `false` のまま。status を変えるかは、まだ決まっていない（ユーザーの判断）。
+- 設定の `status` は `FORMAL_REGISTERED`（2026-12-14 ユーザー決定。原文「おすすめで」。台帳 JD-20261214-v2-formal-registration）。`simulation_authorized` は `false` のまま。実行の許可は、正式登録・READY・ユーザーの開始の指示の3つで決まり、この値では決めない（設計 §5 の4）。
 - preflight は、根拠待ちとユーザー判断待ち（core 設定の `user_decisions`）を数え直す。1つでも残っていれば READY にしない。
 - 本実験の開始には、正式登録・READY・ユーザーの開始の指示が要る。どれもユーザーの判断。
 
