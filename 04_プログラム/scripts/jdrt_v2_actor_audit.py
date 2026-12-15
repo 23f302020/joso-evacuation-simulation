@@ -11,6 +11,11 @@ The body is v1's function (jdrt_realtime_choice_validate.py) copied unchanged ex
   3. pooled DRT (P): boarding adds a member instead of replacing the single member, a pooled pickup
      (pool_pickup_added) makes the new rider the active person, a delivery route makes the first
      member active, a cancellation clears only the active person, and alighting removes members.
+  4. 終了時刻に交差点内で止まっている歩行者（no_terminal_internal_pedestrian_stop）のうち、同じ交差点の
+     内部辺で、歩行者が止まり始めた時刻以前から終了時刻まで続けて速さ0の車がいるものは、道路の
+     グリッドロックに塞がれた歩行者（gridlock_blocked_pedestrian）として数え、無効にしない。
+     グリッドロックは除外理由にしない、という基本方針による。塞ぐ車がいなければ v1 と同じく無効。
+     判定は最終時刻の行の順に左右されないよう、全行を読んだ後に行う。
 Every other condition, tolerance and check name is v1's.
 """
 from collections import Counter, defaultdict
@@ -97,6 +102,7 @@ def audit_actor_stream(folder, manifest, cfg, events):
     integral, distance, empty = defaultdict(float), defaultdict(float), defaultdict(float)
     ever_valid = set()
     v7_pedestrian_gate = squeeze_contract_present(manifest)
+    terminal_gate = TerminalPedestrianGate(manifest['step_sec'], manifest['end_sec'])  # V2: 4
     current_stops, longest_stops = {}, {}
     cursor, last_time, frame_actors, frame_members, actor_rows = 0, -1, set(), set(), 0
     for row in stream_rows(folder / 'actor_observations.csv.gz'):
@@ -179,7 +185,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
                     if stop['duration_sec'] > longest_stops.get(actor, {}).get('duration_sec', 0):
                         longest_stops[actor] = stop
                     if now == manifest['end_sec']:
-                        fail('no_terminal_internal_pedestrian_stop', [actor, edge, now])
+                        # V2: 4 -- 塞ぐ車の有無は全行を読んだ後に判定する。
+                        terminal_gate.terminal_pedestrian(actor, edge, stop)
             integral[actor] += speed * manifest['step_sec']
             if previous and (actor, float(previous['time_sec'])) in reroute_events:
                 replans = reroute_events[(actor, float(previous['time_sec']))]
@@ -188,6 +195,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
                 if len(replans) != 1 or not walk_position_receipts(replans[0], previous):
                     fail('reroute_position_continuity', [now, actor, 'same-call native receipts'])
         elif actor in vehicles and kind == vehicles[actor]['kind']:
+            if v7_pedestrian_gate:
+                terminal_gate.observe_vehicle(actor, edge, speed, state, now)  # V2: 4
             if not math.isfinite(float(row['decel_mps2'])) or float(row['decel_mps2']) <= 0:
                 fail('actor_observation_state', [now, actor, 'invalid_deceleration'])
             emergency = float(row.get('emergency_decel_mps2', 'nan'))
@@ -233,6 +242,10 @@ def audit_actor_stream(folder, manifest, cfg, events):
         if edge and not edge.startswith(':') and now >= hazard.get((edge, physical), math.inf):
             fail('actor_closed_external_edge', [now, actor, edge])
         last_actor[actor] = row
+    # V2: 4 -- 塞ぐ車のいない終了時停止だけを、v1 と同じ名前・同じ中身で無効にする。
+    blocked_pedestrians, unblocked_pedestrians = terminal_gate.classify()
+    for stop in unblocked_pedestrians:
+        fail('no_terminal_internal_pedestrian_stop', [stop['actor_id'], stop['edge'], manifest['end_sec']])
     for actor, start in starts.items():
         expected = max(0, round((ends.get(actor, manifest['end_sec']) - start) / manifest['step_sec']))
         if counts[actor] != expected:
@@ -294,6 +307,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
         ranked = sorted(longest_stops.items(), key=lambda item: (-item[1]['duration_sec'], item[0]))
         pedestrian_report['longest_internal_pedestrian_stops'] = [
             {'actor_id': actor, **stop} for actor, stop in ranked[:10]]
+        pedestrian_report['gridlock_blocked_terminal_pedestrians'] = blocked_pedestrians  # V2: 4
+        pedestrian_report['gridlock_blocked_terminal_pedestrian_count'] = len(blocked_pedestrians)
     return {'status': 'PASS' if not errors else 'INVALID', 'checks': {k: not errors[k] for k in names},
             **pedestrian_report, 'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
             'actor_count': len(counts), 'vkt': vkt, 'removal_observations': removal_observations,
@@ -324,3 +339,59 @@ def v2_event(e):
     if e['event'] == 'background_reroute':
         return dict(e, event='private_reroute')
     return e
+
+
+def junction_of_internal_edge(edge):
+    """V2: 4 -- SUMO の内部辺 ID（':<交差点ID>_<番号>'、歩行域 '_w<番号>'、横断歩道 '_c<番号>'）から交差点 ID を返す。
+
+    交差点 ID 自体に '_' を含むことがある（例 'cluster_1_2'）ので、最後の '_' だけで切る。
+    内部辺でない、または形が合わない ID には None を返す（塞ぐ車は見つからず、v1 と同じく無効になる）。
+    """
+    if not edge.startswith(':'):
+        return None
+    junction, separator, suffix = edge[1:].rpartition('_')
+    return junction if separator and junction and suffix else None
+
+
+class TerminalPedestrianGate:
+    """V2: 4 -- 終了時刻に交差点内で止まった歩行者を、道路のグリッドロックに塞がれたものとそれ以外に分ける。
+
+    停止の基準は歩行者と同じ internal_pedestrian_stop の基準（内部辺の上で速さがちょうど0）。
+    車は 'onroad' の行で、同じ交差点の内部辺の上で速さ0が1歩ずつ途切れずに続いた区間を持つ。
+    交差点の中で内部辺が替わっても、同じ交差点なら続いたものとみなす。
+    分類は classify で全行を読んだ後に行うので、同じ時刻の行の順には左右されない。
+    """
+
+    def __init__(self, step_sec, end_sec):
+        self.step_sec, self.end_sec = step_sec, end_sec
+        self.vehicle_stops, self.terminal_stops = {}, []
+
+    def observe_vehicle(self, vehicle_id, edge, speed, observation_kind, now):
+        junction = junction_of_internal_edge(edge) if observation_kind == 'onroad' and speed == 0 else None
+        previous = self.vehicle_stops.pop(vehicle_id, None)
+        if junction is None:
+            return
+        if previous and previous['junction_id'] == junction and previous['last_sec'] + self.step_sec == now:
+            self.vehicle_stops[vehicle_id] = {**previous, 'last_sec': now}
+        else:
+            self.vehicle_stops[vehicle_id] = {'junction_id': junction, 'first_sec': now, 'last_sec': now}
+
+    def terminal_pedestrian(self, actor_id, edge, stop):
+        self.terminal_stops.append({'actor_id': actor_id, 'edge': edge, 'stop': stop})
+
+    def classify(self):
+        """(塞がれた歩行者, 塞ぐ車のいない歩行者) を歩行者 ID の順で返す。"""
+        blocked, unblocked = [], []
+        for item in sorted(self.terminal_stops, key=lambda item: item['actor_id']):
+            junction, stop = junction_of_internal_edge(item['edge']), item['stop']
+            blockers = {} if junction is None else {
+                vid: s['first_sec'] for vid, s in sorted(self.vehicle_stops.items())
+                if s['junction_id'] == junction and s['last_sec'] == self.end_sec
+                and s['first_sec'] <= stop['first_sec']}
+            if not blockers:
+                unblocked.append({'actor_id': item['actor_id'], 'edge': item['edge']})
+                continue
+            blocked.append({'actor_id': item['actor_id'], 'edge': item['edge'], 'junction_id': junction,
+                            'stop_start_sec': stop['first_sec'], 'stop_duration_sec': stop['duration_sec'],
+                            'blocking_vehicle_ids': list(blockers), 'blocking_vehicle_stop_start_sec': blockers})
+        return blocked, unblocked

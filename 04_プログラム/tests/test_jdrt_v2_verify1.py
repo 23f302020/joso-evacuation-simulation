@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts.jdrt_v2_actor_audit import arrival_tail_accepted, controller_arrival_ids, v2_event
+from scripts.jdrt_v2_actor_audit import (TerminalPedestrianGate, arrival_tail_accepted, controller_arrival_ids,
+                                         junction_of_internal_edge, v2_event)
 from scripts.jdrt_v2_evidence import figure40_sites
 from scripts.jdrt_v2_population import (allocate_households_by_town, check_crew_bound, city_household_size,
                                         own_town_households, town_household_targets)
@@ -112,6 +113,98 @@ class ActorAudit(unittest.TestCase):
         self.assertEqual(v2_event(dict(event='background_reroute', route_version=2))['event'], 'private_reroute')
         other = dict(event='drt_boarded')
         self.assertIs(v2_event(other), other)
+
+
+class GridlockBlockedPedestrian(unittest.TestCase):
+    """終了時刻に交差点内で止まった歩行者を、同じ交差点内で先に止まった車が塞いでいれば無効にしない。"""
+    END, STEP = 10., 1.
+
+    def gate(self, vehicles, pedestrians=(('p', ':J_w3', 6.),), pedestrian_first=True):
+        """vehicles: (id, [(時刻, 辺, 速さ, 状態)]) の並び。pedestrians: (id, 辺, 停止開始) の並び。
+        最終時刻の行の順を pedestrian_first で入れ替えられる。"""
+        gate = TerminalPedestrianGate(self.STEP, self.END)
+        def final_pedestrians():
+            for actor, edge, first in pedestrians:
+                gate.terminal_pedestrian(actor, edge, {'road_id': edge, 'first_sec': first, 'last_sec': self.END,
+                                                       'duration_sec': self.END - first + self.STEP})
+        times = sorted({t for _, track in vehicles for t, *_ in track})
+        for now in times:
+            if now == self.END and pedestrian_first:
+                final_pedestrians()
+            for vid, track in vehicles:
+                for t, edge, speed, state in track:
+                    if t == now:
+                        gate.observe_vehicle(vid, edge, speed, state, now)
+            if now == self.END and not pedestrian_first:
+                final_pedestrians()
+        if self.END not in times:
+            final_pedestrians()
+        return gate.classify()
+
+    def stopped(self, edge, first, last=None, speed=0.):
+        """first から last まで毎秒、辺 edge で速さ0。last の行だけ速さ speed。"""
+        last = self.END if last is None else last
+        return [(float(t), edge, speed if t == last else 0., 'onroad') for t in range(int(first), int(last) + 1)]
+
+    def test_junction_is_the_internal_id_without_its_last_suffix(self):
+        self.assertEqual(junction_of_internal_edge(':546648486_w3'), '546648486')
+        self.assertEqual(junction_of_internal_edge(':546648486_11'), '546648486')
+        self.assertEqual(junction_of_internal_edge(':cluster_1_2_c0'), 'cluster_1_2')
+        for edge in ('546648486', ':', ':J', ':_3', ':J_'):
+            self.assertIsNone(junction_of_internal_edge(edge))
+
+    def test_no_vehicle_leaves_the_pedestrian_unblocked(self):
+        blocked, unblocked = self.gate([])
+        self.assertEqual((blocked, [u['actor_id'] for u in unblocked]), ([], ['p']))
+
+    def test_vehicle_stopped_earlier_in_the_same_junction_blocks(self):
+        blocked, unblocked = self.gate([('car', self.stopped(':J_11', 2.))])
+        self.assertEqual(unblocked, [])
+        self.assertEqual(blocked, [{'actor_id': 'p', 'edge': ':J_w3', 'junction_id': 'J', 'stop_start_sec': 6.,
+                                    'stop_duration_sec': 5., 'blocking_vehicle_ids': ['car'],
+                                    'blocking_vehicle_stop_start_sec': {'car': 2.}}])
+        # 同時刻に止まり始めた車も、先に止まったものとして数える。
+        blocked, unblocked = self.gate([('car', self.stopped(':J_11', 6.))])
+        self.assertEqual(([b['actor_id'] for b in blocked], unblocked), (['p'], []))
+
+    def test_vehicle_in_another_junction_does_not_block(self):
+        for edge in (':K_11', ':JJ_11', 'J_11', ':J_11_x'):
+            with self.subTest(edge=edge):
+                blocked, unblocked = self.gate([('car', self.stopped(edge, 2.))])
+                self.assertEqual((blocked, len(unblocked)), ([], 1))
+
+    def test_moving_or_later_vehicle_does_not_block(self):
+        cases = {
+            'moving_at_end': self.stopped(':J_11', 2., speed=.1),
+            'stopped_after_pedestrian': self.stopped(':J_11', 7.),
+            # 途中で一度動いたら、止まり始めはその後に数え直す。
+            'restarted_after_pedestrian': [*self.stopped(':J_11', 2., 7., speed=.3), *self.stopped(':J_11', 8.)],
+            # 観測が1歩抜けたら、続いた停止とはみなさない。
+            'missing_step': [*self.stopped(':J_11', 2., 4.), *self.stopped(':J_11', 7.)],
+            'not_onroad': [(t, e, s, 'parked') for t, e, s, _ in self.stopped(':J_11', 2.)],
+            'left_before_end': self.stopped(':J_11', 2., 9.),
+        }
+        for name, track in cases.items():
+            with self.subTest(name):
+                blocked, unblocked = self.gate([('car', track)])
+                self.assertEqual((blocked, len(unblocked)), ([], 1))
+
+    def test_stop_moving_between_internal_edges_of_the_same_junction_stays_continuous(self):
+        track = [*self.stopped(':J_10', 2., 4.), *self.stopped(':J_11', 5.)]
+        blocked, _ = self.gate([('car', track)])
+        self.assertEqual(blocked[0]['blocking_vehicle_stop_start_sec'], {'car': 2.})
+
+    def test_row_order_in_the_final_frame_does_not_matter(self):
+        vehicles = [('a', self.stopped(':J_11', 2.)), ('b', self.stopped(':J_12', 9.)),
+                    ('c', self.stopped(':K_1', 1.))]
+        pedestrians = (('p', ':J_w3', 6.), ('q', ':J_c0', 9.5), ('r', ':K_w0', 3.), ('s', ':L_w0', 1.))
+        results = [self.gate(order, pedestrians, first) for order in (vehicles, vehicles[::-1]) for first in (True, False)]
+        for result in results[1:]:
+            self.assertEqual(result, results[0])
+        blocked, unblocked = results[0]
+        self.assertEqual({b['actor_id']: b['blocking_vehicle_ids'] for b in blocked},
+                         {'p': ['a'], 'q': ['a', 'b'], 'r': ['c']})
+        self.assertEqual([u['actor_id'] for u in unblocked], ['s'])
 
 
 class ToolchainGuard(unittest.TestCase):
