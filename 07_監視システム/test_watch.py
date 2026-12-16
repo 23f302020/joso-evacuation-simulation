@@ -121,6 +121,46 @@ class FixtureCommandBinding(unittest.TestCase):
             self.assertNotIn('command_verified_binding', value)
 
 
+class V2FixtureCommandBinding(unittest.TestCase):
+    """v2 fixtures run one per command (`fixture --run-id <id>`), not as v1 suite children (2026-12-16)."""
+
+    def manifest(self, root, **change):
+        path = root / 'technical/s1216a-fx-001/execution/manifest.json'
+        data = {'protocol': 'joso_jdrt_corrected_dynamic_v2', 'purpose': 'fixture', 'run_id': 's1216a-fx-001',
+                'pid': 123, 'status': 'RUNNING', 'research_adoption_permitted': False}
+        data.update(change)
+        watch.atomic_json(path, data)
+        return path
+
+    def test_v2_fixture_binds_to_its_own_run_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.manifest(Path(folder))
+            called = []
+            def match(pid, target):
+                called.append(target)
+                return target == 's1216a-fx-001'
+            value = watch.snapshot(path, {}, 1, lambda _: {'state': 'alive', 'created': 100}, match)
+            self.assertEqual(value['flags'], [])
+            self.assertEqual(called, ['s1216a-fx-001'])
+            self.assertEqual(value['command_binding']['kind'], 'direct_v2_fixture')
+
+    def test_v2_fixture_with_other_command_still_mismatches(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.manifest(Path(folder))
+            value = watch.snapshot(path, {}, 1, lambda _: {'state': 'alive', 'created': 100},
+                                   lambda pid, target: False)
+            self.assertIn('process_command_mismatch', value['flags'])
+
+    def test_wrong_identity_does_not_gain_direct_binding(self):
+        for change in ({'run_id': 'other'}, {'research_adoption_permitted': True}, {'protocol': 'unrelated'}):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as folder:
+                path = self.manifest(Path(folder), **change)
+                value = watch.snapshot(path, {}, 1, lambda _: {'state': 'alive', 'created': 100},
+                                       lambda *_: True)
+                self.assertEqual(value['command_binding']['kind'], 'invalid_fixture_suite')
+                self.assertIn('process_command_mismatch', value['flags'])
+
+
 class DispatcherEventReads(unittest.TestCase):
     def fixture(self, root):
         events = root / 'events'

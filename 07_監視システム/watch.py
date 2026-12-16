@@ -340,6 +340,15 @@ def command_binding(path, data, target_id):
     """Bind a generated fixture child to its actual suite command, read-only."""
     if data.get('purpose') != 'fixture' and data.get('protocol') != 'realtime_choice_fixture_v1':
         return {'kind': 'direct', 'command_target_id': str(target_id)}
+    # v2 fixtures (2026-12-16) are launched one by one with `fixture --run-id <id>`, not as children of a
+    # v1 fixture suite. Bind them directly only when the manifest is technical/<run_id>/execution/manifest.json.
+    if (data.get('purpose') == 'fixture' and data.get('protocol') != 'realtime_choice_fixture_v1'
+            and str(data.get('protocol', '')).startswith('joso_jdrt_corrected_dynamic_v')
+            and data.get('research_adoption_permitted') is False
+            and data.get('run_id') == target_id and path.name == 'manifest.json'
+            and path.parent.name == 'execution' and path.parent.parent.name == target_id
+            and path.parent.parent.parent.name == 'technical'):
+        return {'kind': 'direct_v2_fixture', 'command_target_id': str(target_id)}
     try:
         child = re.fullmatch(r'([A-Za-z0-9_-]{1,64})_c([0-9]{2})', str(target_id))
         if (not child or path.name != 'manifest.json' or path.parent.name != 'execution'
