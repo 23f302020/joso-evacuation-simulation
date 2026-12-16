@@ -366,6 +366,53 @@ def reference_comparison(folder, manifest, reference):
                 table_byte_equality={name: sha(folder / name) == sha(reference / name) for name in RESULTS})
 
 
+def superseded_comparison(folder, manifest, reference, root=ROOT):
+    """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go).
+
+    The rerun of a cell recorded under the earlier implementation must reproduce that run: only the validator
+    changed. reference = {run_id, folder (root-relative), manifest_sha256} from the core gateway. Every
+    structural problem of the reference is listed in 'problems' and makes 'ok' False; nothing is skipped.
+    """
+    result = dict(run_id=reference.get('run_id') if isinstance(reference, dict) else None, problems=[],
+                  same_toolchain=False, table_byte_equality={})
+    problems = result['problems']
+    try:
+        target = Path(root) / reference['folder']
+        path = target / 'manifest.json'
+        if target.resolve() == Path(folder).resolve():
+            problems.append('reference_is_the_run_itself')
+        if sha(path) != reference['manifest_sha256']:
+            problems.append('manifest_sha256')
+        parent = read_json(path)
+        if parent.get('run_id') != reference['run_id']:
+            problems.append('run_id')
+        if parent.get('status') != 'COMPLETED':
+            problems.append('status')
+        if parent.get('purpose') != 'core':
+            problems.append('purpose')
+        problems += [key for key in ('cell_id', *REFERENCE_KEYS, 'input_manifest_sha256')
+                     if parent.get(key) != manifest.get(key)]
+        verify_shas(target, {name: parent['output_sha256'][name] for name in RESULTS})
+        archive, current = parent['runtime_sha256'], manifest['runtime_sha256']
+        result['same_toolchain'] = all(archive[key] == current[key]
+                                       for key in ('sumo_binary', 'toolchain_manifest_sha256'))
+        result['table_byte_equality'] = {name: sha(Path(folder) / name) == sha(target / name) for name in RESULTS}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        problems.append(f'{type(error).__name__}: {error}')
+    result['ok'] = (not problems and result['same_toolchain'] and len(result['table_byte_equality']) == len(RESULTS)
+                    and all(result['table_byte_equality'].values()))
+    return result
+
+
+def apply_superseded_comparison(checks, report, folder, manifest, context, root=ROOT):
+    """Adds checks['superseded_comparison'] only when the gateway named a superseded run of the cell."""
+    if context.get('superseded_reference') is None:
+        return
+    comparison = superseded_comparison(folder, manifest, context['superseded_reference'], root)
+    checks['superseded_comparison'] = comparison['ok']
+    report['superseded_comparison'] = comparison
+
+
 def compare_figure40(binding, run_id):
     """Passages and space-mean speed per Figure 40 section, from the per-step actor frames.
 
@@ -804,6 +851,8 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
             report['v1_comparison'] = comparison
         elif mode == 'pending' and 'legacy_core_v1_comparison' not in pending:
             pending.append('legacy_core_v1_comparison')
+        # Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go).
+        apply_superseded_comparison(checks, report, folder, manifest, context)
     if purpose == 'rehearsal':
         checks['rehearsal_within_horizon'] = 0 < manifest['end_sec'] <= cfg['simulation']['duration_sec']
     if not setting['legacy']:

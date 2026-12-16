@@ -10,7 +10,9 @@ from scripts import jdrt_v2_preflight as preflight
 from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
 from scripts.jdrt_v2_policy import execution_window
 from scripts.jdrt_v2_runtime import REHEARSAL_ROOT, run_folder
-from scripts.jdrt_v2_validate import core_adoption, find_v1_reference, legacy_comparison_mode
+from scripts.jdrt_v2_validate import (RESULTS, apply_superseded_comparison, core_adoption, find_v1_reference,
+                                     legacy_comparison_mode)
+from scripts.jdrt_realtime_choice_inputs import sha
 
 
 def write(path, value):
@@ -101,6 +103,67 @@ class ReferenceTests(unittest.TestCase):
         self.add('twin')
         with self.assertRaisesRegex(ValueError, 'one'):
             find_v1_reference(self.workspace, self.keys)
+
+
+class SupersededComparisonTests(unittest.TestCase):
+    """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go): the rerun reproduces the old run."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        keys = dict(scenario='R0', destination_policy='facility_first', demand_level=None, seed=42,
+                    end_sec=21600, step_sec=.5, cell_id='B0_R0_seed42', input_manifest_sha256='b' * 64,
+                    runtime_sha256={'sumo_binary': 's', 'toolchain_manifest_sha256': 't'})
+        self.new = self.root / 'runs/r001'
+        self.old = self.root / 'runs/v001'
+        for folder in (self.new, self.old):
+            for name in RESULTS:
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_bytes(name.encode())
+        self.manifest = dict(keys, run_id='r001', purpose='core', status='COMPLETED')
+        write(self.old / 'manifest.json', dict(keys, run_id='v001', purpose='core', status='COMPLETED',
+                                                output_sha256={n: sha(self.old / n) for n in RESULTS}))
+        self.reference = {'run_id': 'v001', 'folder': 'runs/v001', 'manifest_sha256': sha(self.old / 'manifest.json')}
+
+    def compare(self, reference='default'):
+        checks, report = {}, {}
+        context = {} if reference is None else {
+            'superseded_reference': self.reference if reference == 'default' else reference}
+        apply_superseded_comparison(checks, report, self.new, self.manifest, context, root=self.root)
+        return checks, report
+
+    def test_equal_tables_pass(self):
+        checks, report = self.compare()
+        self.assertIs(checks['superseded_comparison'], True)
+        self.assertEqual(report['superseded_comparison']['run_id'], 'v001')
+        self.assertTrue(all(report['superseded_comparison']['table_byte_equality'].values()))
+
+    def test_one_differing_table_fails(self):
+        (self.new / RESULTS[2]).write_bytes(b'changed')
+        checks, report = self.compare()
+        self.assertIs(checks['superseded_comparison'], False)
+        self.assertFalse(report['superseded_comparison']['table_byte_equality'][RESULTS[2]])
+
+    def test_reference_manifest_sha_mismatch_fails(self):
+        checks, report = self.compare(dict(self.reference, manifest_sha256='0' * 64))
+        self.assertIs(checks['superseded_comparison'], False)
+        self.assertIn('manifest_sha256', report['superseded_comparison']['problems'])
+
+    def test_structural_problems_fail(self):
+        (self.old / RESULTS[0]).write_bytes(b'tampered')
+        self.assertIs(self.compare()[0]['superseded_comparison'], False)
+        (self.old / RESULTS[0]).write_bytes(RESULTS[0].encode())
+        self.manifest['seed'] = 7
+        self.assertIs(self.compare()[0]['superseded_comparison'], False)
+        self.manifest['seed'] = 42
+        self.manifest['runtime_sha256'] = {'sumo_binary': 'other', 'toolchain_manifest_sha256': 't'}
+        self.assertIs(self.compare()[0]['superseded_comparison'], False)
+        self.assertIs(self.compare({'run_id': 'v001'})[0]['superseded_comparison'], False)
+
+    def test_no_reference_adds_no_check(self):
+        checks, report = self.compare(None)
+        self.assertEqual((checks, report), ({}, {}))
 
 
 class PreflightAdditionTests(unittest.TestCase):

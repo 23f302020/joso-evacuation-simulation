@@ -1,4 +1,5 @@
 """v2 core gateway (jdrt_v2_core): artificial workspaces only; no SUMO, no research files."""
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -550,6 +551,121 @@ class RehearsalTests(Base):
         self.assertEqual(command[command.index('--plan-id') + 1], 'p1')
         state = core.read_json(self.rehearsal.workspace / 'driver_logs/x001.state.json')
         self.assertEqual((state['purpose'], state['ready_sha256']), ('rehearsal', None))
+
+
+OLD_IMPLEMENTATION = {'04_プログラム/scripts/jdrt_v2_artificial.py': 'c' * 64}
+
+
+class SupersededRecordTests(unittest.TestCase):
+    """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go)."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.old = (self.root / 'old/record.md', self.root / 'old/ledger.jsonl')
+        self.series = replace(make_series(self.root), superseded_records=(self.old,))
+        self.gate = FakeController(self.series)
+        self.old[0].parent.mkdir(parents=True)
+        self.old[0].write_bytes(b'# old\n')
+        self.old[1].write_bytes(b'')
+
+    def supersede(self, run_id, cell, implementation=None, row_changes=None, status='COMPLETED'):
+        complete_run(self.series, run_id, cell, status=status, implementation=implementation or OLD_IMPLEMENTATION)
+        path = self.series.workspace / 'runs' / run_id / 'manifest.json'
+        row = dict(run_id=run_id, cell_id=cell['cell_id'], manifest_sha256=core.file_sha(path),
+                   implementation_sha256=implementation or OLD_IMPLEMENTATION, validation_status='PASS')
+        row.update(row_changes or {})
+        with self.old[1].open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+        return path
+
+    def test_old_completed_run_is_excluded_without_hold(self):
+        self.supersede('v001', self.series.cells[0])
+        before = {p: p.read_bytes() for p in self.old}
+        state = self.gate.status(with_ready=True)
+        self.assertEqual(state['superseded_runs'], ['v001'])
+        for key in core.HOLDS:
+            self.assertEqual(state[key], [], key)
+        self.assertTrue(state['core_start_available'])
+        # Never an accepted cell: the first cell is still next.
+        self.assertEqual((state['recorded_cells'], state['next_cell']), (0, self.series.cells[0]))
+        self.assertEqual(self.gate.launch('r001')['cell_id'], self.series.cells[0]['cell_id'])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.old})
+
+    def test_rerun_records_only_in_current_files(self):
+        self.supersede('v001', self.series.cells[0])
+        before = {p: p.read_bytes() for p in self.old}
+        complete_run(self.series, 'r001', self.series.cells[0])
+        self.assertEqual(self.gate.record('r001')['status'], 'RECORDED')
+        state = self.gate.status()
+        self.assertEqual((state['recorded_cells'], state['superseded_runs']), (1, ['v001']))
+        self.assertEqual(before, {p: p.read_bytes() for p in self.old})
+
+    def test_manifest_sha_mismatch_is_a_hold(self):
+        path = self.supersede('v001', self.series.cells[0])
+        manifest = core.read_json(path)
+        manifest['note'] = 'changed'
+        write(path, manifest)
+        state = self.gate.status()
+        self.assertEqual(state['superseded_mismatch'], ['v001'])
+        self.assertEqual(state['unrecorded'], ['v001'])
+        with self.assertRaisesRegex(RuntimeError, 'superseded_mismatch'):
+            self.gate.launch('r001')
+
+    def test_same_implementation_as_current_is_a_hold(self):
+        self.supersede('v001', self.series.cells[0], implementation=IMPLEMENTATION)
+        self.assertEqual(self.gate.status()['superseded_mismatch'], ['v001'])
+
+    def test_missing_manifest_or_not_completed_is_a_hold(self):
+        with self.old[1].open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(dict(run_id='v009', cell_id='S0_seed1', manifest_sha256='0' * 64,
+                                         implementation_sha256=OLD_IMPLEMENTATION)) + '\n')
+        self.supersede('v002', self.series.cells[1], status='FAILED')
+        self.assertEqual(self.gate.status()['superseded_mismatch'], ['v009', 'v002'])
+
+    def test_missing_superseded_ledger_is_a_hold(self):
+        self.old[1].unlink()
+        state = self.gate.status()
+        self.assertEqual(state['superseded_mismatch'], ['missing:old/ledger.jsonl'])
+        with self.assertRaisesRegex(RuntimeError, 'superseded_mismatch'):
+            self.gate.launch('r001')
+
+    def test_recover_and_reject_refuse_a_superseded_run(self):
+        path = self.supersede('v001', self.series.cells[0])
+        original = path.read_bytes()
+        for reject in (False, True):
+            with self.subTest(reject=reject), self.assertRaisesRegex(RuntimeError, 'preserved as evidence'):
+                self.gate.recover_run('v001', 'test', reject=reject)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_superseded_reference_names_the_same_cell_only(self):
+        path = self.supersede('v001', self.series.cells[0])
+        complete_run(self.series, 'r001', self.series.cells[0])
+        complete_run(self.series, 'r002', self.series.cells[1])
+        self.assertEqual(self.gate.superseded_reference('r001', {'cell_id': 'S0_seed1'}),
+                         {'run_id': 'v001', 'folder': path.parent.relative_to(self.root).as_posix(),
+                          'manifest_sha256': core.file_sha(path)})
+        self.assertIsNone(self.gate.superseded_reference('r002', {'cell_id': 'S1_seed1'}))
+        self.assertIsNone(self.gate.superseded_reference('v001', {'cell_id': 'S0_seed1'}))
+
+    def test_superseded_reference_refuses_when_rows_do_not_verify(self):
+        self.supersede('v001', self.series.cells[0], implementation=IMPLEMENTATION)
+        with self.assertRaisesRegex(RuntimeError, 'do not verify'):
+            self.gate.superseded_reference('r001', {'cell_id': 'S0_seed1'})
+
+    def test_series_view_refuses_a_superseded_path_equal_to_a_current_record_file(self):
+        cfg = {'protocol': 'pv2', 'registration_id': 'pv2', 'workspace': 'exp/view', 'run_id_digits': 3,
+               'record_files': ['rec/a.md', 'rec/a.jsonl'],
+               'superseded_records': [{'record_files': ['old/a.md', 'rec/a.jsonl'], 'reason': 'r', 'decided': 'd'}]}
+        with self.assertRaisesRegex(ValueError, 'current record file'):
+            core.series_view(self.root, 'v2', core_config=cfg)
+        cfg['superseded_records'][0]['record_files'] = ['old/a.md', 'old/a.jsonl']
+        view = core.series_view(self.root, 'v2', core_config=cfg)
+        self.assertEqual(view.superseded_records, ((self.root / 'old/a.md', self.root / 'old/a.jsonl'),))
+        cfg['superseded_records'][0]['reason'] = ' '
+        with self.assertRaisesRegex(ValueError, 'reason'):
+            core.series_view(self.root, 'v2', core_config=cfg)
 
 
 class ViewAndPlanTests(unittest.TestCase):

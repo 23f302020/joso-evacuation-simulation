@@ -26,7 +26,8 @@ import time
 CORE_CONFIG = '04_プログラム/config/jdrt_corrected_dynamic_v2_core.json'
 CLI = Path(__file__).with_name('jdrt_v2_cli.py')
 HOLDS = ('running', 'unrecorded', 'partial_records', 'record_identity_mismatch', 'unresolved_failures',
-         'unresolved_launches', 'pending_record_journals', 'foreign_running_manifests', 'active_native_processes')
+         'unresolved_launches', 'pending_record_journals', 'foreign_running_manifests', 'active_native_processes',
+         'superseded_mismatch')
 RUN_ID = r'[a-zA-Z0-9_-]{1,40}'
 READY_IDENTITIES = ('series_id', 'input_id', 'parameter_sha256', 'input_manifest_sha256', 'implementation_sha256',
                     'core_config_sha256', 'formal_registration_sha256', 'test_source_sha256')
@@ -223,6 +224,8 @@ class Series:
     input_id: object
     plan_id: object = None
     run_id_digits: int = 3
+    # Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go): read-only (record, ledger) pairs.
+    superseded_records: tuple = ()
 
 
 def marker(series, run_id):
@@ -269,8 +272,9 @@ def series_view(root, name, plan_id=None, core_config=None):
             cells = tuple(read_json(workspace / 'inputs' / input_id / 'cells.json'))
         record_files = tuple(root / name for name in cfg['record_files'])
         refuse_foreign_record_paths(root, record_files)
+        superseded = superseded_record_sets(root, cfg, record_files)
         return Series('v2', root, cfg['protocol'], cfg['registration_id'], 'core', True, workspace,
-                      record_files, cells, None, input_id, run_id_digits=digits)
+                      record_files, cells, None, input_id, run_id_digits=digits, superseded_records=superseded)
     if name == 'rehearsal':
         folder = _plan_folder(root, cfg, plan_id)
         if not (folder / 'plan.json').is_file():
@@ -285,6 +289,26 @@ def series_view(root, name, plan_id=None, core_config=None):
                       folder, (folder / 'records/rehearsal_record.md', folder / 'records/rehearsal_ledger.jsonl'),
                       tuple(plan['cells']), plan['end_sec'], plan['input_id'], plan_id, digits)
     raise ValueError('Unknown series: ' + str(name))
+
+
+def superseded_record_sets(root, cfg, record_files):
+    """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go).
+
+    Earlier (record, ledger) pairs whose runs used an earlier implementation. They are evidence only: never
+    written, never counted as accepted cells; their completed runs stop being 'unrecorded' holds.
+    """
+    current = {Path(p).resolve() for p in record_files}
+    sets = []
+    for entry in cfg.get('superseded_records', []):
+        if (not isinstance(entry, dict) or len(entry.get('record_files', [])) != 2
+                or not str(entry.get('reason', '')).strip() or not str(entry.get('decided', '')).strip()):
+            raise ValueError('A superseded record set needs two files, a reason and a decision')
+        files = tuple(root / name for name in entry['record_files'])
+        refuse_foreign_record_paths(root, files)
+        if any(p.resolve() in current for p in files):
+            raise ValueError('A superseded record file is a current record file: ' + str(files))
+        sets.append(files)
+    return tuple(sets)
 
 
 def parent_view(series):
@@ -575,7 +599,27 @@ class CoreController:
                        formal_registration_sha256=formal['sha256'], decisions=decisions,
                        pending_decisions=decided['pending'] + ['invalid:' + p for p in decided['problems']],
                        reference_workspace=decisions['legacy_core_v1_comparison'].get('reference_workspace'))
+        reference = self.superseded_reference(run_id, manifest)
+        if reference is not None:
+            context['superseded_reference'] = reference
         return validate_run(binding, run_id, 'core', core_context=context)
+
+    def superseded_reference(self, run_id, manifest):
+        """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go): the superseded run of the same
+        cell, which the rerun must reproduce byte for byte (only the validator changed). None if the cell has
+        none; any superseded problem refuses validation instead of skipping the comparison."""
+        found, problems = self.superseded({row['run_id'] for row in _ledger_rows(self.series.record_files[1])})
+        if problems:
+            raise RuntimeError('Superseded records do not verify: ' + json.dumps(problems, ensure_ascii=False))
+        matches = [(rid, path) for rid, (path, m, _) in found.items()
+                   if rid != run_id and m.get('cell_id') == manifest.get('cell_id')]
+        if len(matches) > 1:
+            raise RuntimeError('More than one superseded run of cell ' + str(manifest.get('cell_id')))
+        if not matches:
+            return None
+        rid, path = matches[0]
+        return {'run_id': rid, 'folder': path.parent.relative_to(self.root).as_posix(),
+                'manifest_sha256': file_sha(path)}
 
     # --- state ---------------------------------------------------------------------------------------
     def core_records(self):
@@ -586,6 +630,45 @@ class CoreController:
             return []
         return [(path, read_json(path)) for pattern in ('smoke/*/manifest.json', 'technical/*/execution/manifest.json')
                 for path in sorted(self.workspace.glob(pattern))]
+
+    def superseded(self, current_run_ids):
+        """Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go).
+
+        (run_id -> (manifest path, manifest, superseded row), problems). A row counts only when its manifest
+        under runs/ still has the recorded SHA, is COMPLETED, and was made under an implementation other
+        than the current one, and the run is absent from the current ledger. Any other row, a duplicate or
+        a missing superseded ledger is a problem (hold 'superseded_mismatch'), never silently passed.
+        """
+        found, problems = {}, []
+        if not self.series.superseded_records:
+            return found, problems
+        current = self.implementation()
+        for _, ledger_path in self.series.superseded_records:
+            if not ledger_path.is_file():
+                problems.append('missing:' + ledger_path.relative_to(self.root).as_posix())
+                continue
+            for row in _ledger_rows(ledger_path):
+                run_id = row.get('run_id') if isinstance(row, dict) else None
+                ok = (isinstance(run_id, str) and re.fullmatch(RUN_ID, run_id) is not None
+                      and run_id not in found and run_id not in current_run_ids)
+                path = self.workspace / 'runs' / run_id / 'manifest.json' if ok else None
+                ok = ok and path.is_file() and file_sha(path) == row.get('manifest_sha256')
+                manifest = read_json(path) if ok else {}
+                ok = (ok and manifest.get('run_id') == run_id and manifest.get('status') == 'COMPLETED'
+                      and manifest.get('purpose') == self.series.purpose
+                      and manifest.get('cell_id') == row.get('cell_id')
+                      and manifest.get('implementation_sha256') == row.get('implementation_sha256')
+                      and row.get('implementation_sha256') != current)
+                if ok:
+                    found[run_id] = (path, manifest, row)
+                else:
+                    problems.append(str(run_id))
+        return found, problems
+
+    def superseded_run_ids(self):
+        """Every run ID named by a superseded ledger, whether or not its row passes the checks."""
+        return {row.get('run_id') for _, path in self.series.superseded_records
+                for row in _ledger_rows(path) if isinstance(row, dict)}
 
     def ledger(self):
         rows = _ledger_rows(self.series.record_files[1])
@@ -651,6 +734,8 @@ class CoreController:
         by_id = {m['run_id']: (path, m) for path, m in records}
         if len(by_id) != len(records):
             raise RuntimeError('Ambiguous run IDs')
+        # Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go): evidence runs, not holds.
+        superseded, superseded_problems = self.superseded({row['run_id'] for row in ledger})
         recorded, partial, bad_identity = set(), [], []
         current = self.implementation()
         binding = self.record_binding()
@@ -677,13 +762,15 @@ class CoreController:
                 recorded.add(row['run_id'])
             else:
                 partial.append(row['run_id'])
-        running = [m['run_id'] for _, m in records + self.technical_records() if m.get('status') == 'RUNNING']
+        running = [m['run_id'] for _, m in records + self.technical_records()
+                   if m.get('status') == 'RUNNING' and m['run_id'] not in superseded]
         diagnosed = {p.name[:-len('.diagnosis.json')] for p in self.logs.glob('*.diagnosis.json')}
         launch_holds = sorted(read_json(p)['run_id'] for p in self.logs.glob('*.state.json')
                               if read_json(p)['run_id'] not in by_id and read_json(p)['run_id'] not in diagnosed)
         unresolved = [m['run_id'] for _, m in records if m['status'] in ('FAILED', 'INVALID')
-                      and m['run_id'] not in diagnosed]
-        unrecorded = [m['run_id'] for _, m in records if m['status'] == 'COMPLETED' and m['run_id'] not in recorded]
+                      and m['run_id'] not in diagnosed and m['run_id'] not in superseded]
+        unrecorded = [m['run_id'] for _, m in records if m['status'] == 'COMPLETED' and m['run_id'] not in recorded
+                      and m['run_id'] not in superseded]
         accepted = {row['cell_id'] for row in ledger if row['run_id'] in recorded}
         state = {'series': self.series.name, 'plan_id': self.series.plan_id, 'protocol': self.series.protocol,
                  'registration_id': self.series.registration_id, 'research_series': self.series.research,
@@ -696,6 +783,7 @@ class CoreController:
                  'next_cell': next((c for c in self.series.cells if c['cell_id'] not in accepted), None),
                  'failed': [m['run_id'] for _, m in records if m['status'] == 'FAILED'],
                  'record_journal_problems': self.journal_problems(),
+                 'superseded_mismatch': superseded_problems, 'superseded_runs': sorted(superseded),
                  'core_ready': False, 'core_start_available': False}
         if with_ready:
             ready, _ = self.ready_state()
@@ -708,7 +796,7 @@ class CoreController:
     def assert_idle(self, allow_unrecorded=False, allow_journals=False):
         state = self.status(inspect_processes=True)
         keys = ['running', 'record_identity_mismatch', 'unresolved_failures', 'unresolved_launches',
-                'active_native_processes', 'foreign_running_manifests']
+                'active_native_processes', 'foreign_running_manifests', 'superseded_mismatch']
         if not allow_unrecorded:
             keys += ['unrecorded', 'partial_records']
         if not allow_journals:
@@ -984,6 +1072,9 @@ class CoreController:
         with single_writer(self.workspace):
             # As in v1, an orphaned smoke or fixture run of the research workspace is recovered here too.
             path, m = self.find(run_id, include_technical=not reject)
+            # Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go).
+            if run_id in self.superseded_run_ids():
+                raise RuntimeError('superseded runs are preserved as evidence')
             if any(r['run_id'] == run_id for r in self.ledger()):
                 raise RuntimeError('An accepted run cannot be recovered or rejected')
             if pid_alive(m['pid']) or self.process_inventory():
