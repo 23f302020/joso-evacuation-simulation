@@ -7,8 +7,17 @@
   "note": "Registers the PAP, the Parameter Registry, the research configuration and the core execution configuration by SHA-256 of the stored bytes (LF, -text). Changing any of them breaks preflight formal_registration_check and needs a new registration. simulation_authorized stays false: a run needs this registration, READY and the user's start instruction.",
   "documents": {
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md": "8530f2b8939a36fff0bb3a86807a73357d9537851eb6b3f40bb2ed34a113d800",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "15f22c3fc6da39436a98f7631037a816cd6ccfdb95b67cc78c073ce9989b0339",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "3c83ca047e685e2fe44e315385d731914a98def0294359877fb5a181059ef5be",
     "04_プログラム/config/jdrt_corrected_dynamic_v2.json": "0f3c5c8b155d07f9533de85d9bbd6bc3953d5e6090abae9d93b942b0032aabdc",
-    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "ee67d7f853271b49267c3db877e63bb211ac5e28e741a5b7a3be17836781cd62"
-  }
+    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "037577f7bb75ad90b0cc91a06936aa341b98e82a0eb0ffcdc85f84ad75bdeec0",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補1_渋滞で塞がれた歩行者_20261216.md": "0c0b528a82ae0d2e00c3f9c70422eb457a28b017c69418e85277d8b9b6ae92bb"
+  },
+  "amendments": [
+    {
+      "id": "technical_amendment_1",
+      "registered": "2026-12-16",
+      "decision": "user 2026-12-16: おすすめで / 進めて (ledger JD-20261216-v2-c013-option-a, JD-20261216-v2-option-a-rerun-go)",
+      "note": "Post-hoc technical change after cell 13: actor audit V2 difference 4 (gridlock-blocked terminal pedestrians), new record files (r2), superseded records and byte comparison with the superseded run. Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"15f22c3fc6da39436a98f7631037a816cd6ccfdb95b67cc78c073ce9989b0339\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"ee67d7f853271b49267c3db877e63bb211ac5e28e741a5b7a3be17836781cd62\"}"
+    }
+  ]
 }

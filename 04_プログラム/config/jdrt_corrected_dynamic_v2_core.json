@@ -6,8 +6,18 @@
   "registration_id": "joso_jdrt_corrected_dynamic_v2",
   "workspace": "04_プログラム/output/sumo/regions/08211/experiments/joso_jdrt_corrected_dynamic_v2",
   "record_files": [
-    "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md",
-    "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl"
+    "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r2.md",
+    "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r2.jsonl"
+  ],
+  "superseded_records": [
+    {
+      "record_files": [
+        "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md",
+        "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl"
+      ],
+      "reason": "Validator change (V2 difference 4, gridlock-blocked terminal pedestrians). Runs recorded here used the earlier implementation; the same cells are rerun under new run IDs. Kept unchanged as evidence.",
+      "decided": "2026-12-16 user: 進めて (ledger JD-20261216-v2-option-a-rerun-go)"
+    }
   ],
   "run_id_digits": 3,
   "formal_registration": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json",
