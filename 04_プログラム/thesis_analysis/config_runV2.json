@@ -1,0 +1,352 @@
+{
+  "series_id": "joso_jdrt_corrected_dynamic_v2",
+  "registration_commit": "fa060c9",
+  "sources": {
+    "reading_rules": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_論文上の読み方_事前記録_20261220.md",
+    "pap": "git show fa060c9:03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md",
+    "implementation_facts": "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_実装仕様の言語化_20261220.md"
+  },
+  "seeds": [
+    23423,
+    42,
+    1,
+    7,
+    101
+  ],
+  "integration": {
+    "note": "事前記録 §2.4：t=0,60,…,21540 の360点、左端の長方形（各点×60秒）。最大同時停止台数は 0〜21600 の361点（§2.1）",
+    "start_sec": 0,
+    "step_sec": 60,
+    "integral_points": 360,
+    "max_points": 361
+  },
+  "metrics": {
+    "judged": [
+      {
+        "column": "type4_left_behind_count",
+        "pillar": 1,
+        "note": "PAP v2 主指標（人数）"
+      },
+      {
+        "column": "type4_left_behind_rate",
+        "pillar": 1,
+        "note": "PAP v2 主指標（割合、分母は Type4 全員で固定）"
+      },
+      {
+        "column": "p2_main_timeloss_total_s",
+        "pillar": 2,
+        "note": "事前記録 §2.3-5 主判定＝総量（自家用車＋背景交通）"
+      },
+      {
+        "column": "p2_main_traffic_halting_integral_veh_s",
+        "pillar": 2,
+        "note": "事前記録 §2.4 停止台数の時間積分（自家用車＋背景交通）"
+      }
+    ],
+    "reference": [
+      {
+        "column": "p2_main_timeloss_per_vehicle_s",
+        "note": "§2.3-5 1台あたり（参考）"
+      },
+      {
+        "column": "p2_main_departdelay_total_s",
+        "note": "§2.3-4 別合計"
+      },
+      {
+        "column": "p2_main_unrecorded_pending_total",
+        "note": "§2.3-3'(a)"
+      },
+      {
+        "column": "p2_main_unrecorded_pending_wait_total_s",
+        "note": "§2.3-4 (a) の待ち時間"
+      },
+      {
+        "column": "p2_main_unrecorded_background_not_inserted",
+        "note": "§2.3-3'(b)"
+      },
+      {
+        "column": "p2_main_traffic_halting_max",
+        "note": "§2.1 最大同時停止台数（参考）"
+      },
+      {
+        "column": "p2_main_ref_halting_count_integral_veh_s",
+        "note": "§2.4-3 付録D 参考（halting_count、自家用車＋背景）"
+      },
+      {
+        "column": "p2_main_with_drt_ref_halting_count_integral_veh_s",
+        "note": "§2.4-3 付録D 参考（halting_count、駐車中の DRT を含む）"
+      },
+      {
+        "column": "p2_drt_timeloss_total_s",
+        "note": "§2.2 DRT 別掲"
+      },
+      {
+        "column": "p2_drt_traffic_halting_integral_veh_s",
+        "note": "§2.2 DRT 別掲"
+      },
+      {
+        "column": "p2_main_unrecorded_other_total",
+        "note": "§2.3-3'(c) 経路が無く道路に出なかった私有車など（2026-12-20 追加）"
+      }
+    ]
+  },
+  "pillar2_rule": {
+    "note": "事前記録 §2.5：両方一貫して減少＝改善、両方一貫して増加＝悪化、他は判別できない",
+    "timeloss_column": "p2_main_timeloss_total_s",
+    "halting_column": "p2_main_traffic_halting_integral_veh_s"
+  },
+  "comparisons": [
+    {
+      "id": "N04-C0",
+      "target": "N04",
+      "base": "C0",
+      "family": "fleet",
+      "source": "事前記録 §1-1 台数系列は C0。PAP H1"
+    },
+    {
+      "id": "N07-C0",
+      "target": "N07",
+      "base": "C0",
+      "family": "fleet",
+      "source": "同上"
+    },
+    {
+      "id": "N11-C0",
+      "target": "N11",
+      "base": "C0",
+      "family": "fleet",
+      "source": "同上"
+    },
+    {
+      "id": "N14-C0",
+      "target": "N14",
+      "base": "C0",
+      "family": "fleet",
+      "source": "同上"
+    },
+    {
+      "id": "N21-C0",
+      "target": "N21",
+      "base": "C0",
+      "family": "fleet",
+      "source": "同上"
+    },
+    {
+      "id": "P07-N07",
+      "target": "P07",
+      "base": "N07",
+      "family": "operation",
+      "source": "事前記録 §1-1 運行方法は N07 と C0 の両方"
+    },
+    {
+      "id": "P07-C0",
+      "target": "P07",
+      "base": "C0",
+      "family": "operation",
+      "source": "同上"
+    },
+    {
+      "id": "Q07-N07",
+      "target": "Q07",
+      "base": "N07",
+      "family": "operation",
+      "source": "同上"
+    },
+    {
+      "id": "Q07-C0",
+      "target": "Q07",
+      "base": "C0",
+      "family": "operation",
+      "source": "同上"
+    },
+    {
+      "id": "W07-N07",
+      "target": "W07",
+      "base": "N07",
+      "family": "operation",
+      "source": "同上",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    },
+    {
+      "id": "W07-C0",
+      "target": "W07",
+      "base": "C0",
+      "family": "operation",
+      "source": "同上",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    },
+    {
+      "id": "PQW07-N07",
+      "target": "PQW07",
+      "base": "N07",
+      "family": "operation",
+      "source": "同上",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    },
+    {
+      "id": "PQW07-C0",
+      "target": "PQW07",
+      "base": "C0",
+      "family": "operation",
+      "source": "同上",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    },
+    {
+      "id": "C0_HL-C0",
+      "target": "C0_HL",
+      "base": "C0",
+      "family": "sensitivity",
+      "source": "PAP 条件表「在宅水準の感度」・H-S「*_HL・*_HH、*_T0 と基準」。1項目だけ変えた相手（解釈。README）"
+    },
+    {
+      "id": "C0_HH-C0",
+      "target": "C0_HH",
+      "base": "C0",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_HL-N07",
+      "target": "N07_HL",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_HH-N07",
+      "target": "N07_HH",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "C0_T0-C0",
+      "target": "C0_T0",
+      "base": "C0",
+      "family": "sensitivity",
+      "source": "PAP 条件表「K6 の感度」・H-S"
+    },
+    {
+      "id": "N07_T0-N07",
+      "target": "N07_T0",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_X50-N07",
+      "target": "N07_X50",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "PAP「N07 と同じで、行き先を…4か所だけにする」"
+    },
+    {
+      "id": "N07_K1H30-N07",
+      "target": "N07_K1H30",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "PAP「上の4つの感度条件は、どれも N07 と同じで、1つの項目だけを変える」"
+    },
+    {
+      "id": "N07_K7N-N07",
+      "target": "N07_K7N",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_K7X13-N07",
+      "target": "N07_K7X13",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_LV71-N07",
+      "target": "N07_LV71",
+      "base": "N07",
+      "family": "sensitivity",
+      "source": "同上"
+    },
+    {
+      "id": "N07_HL-C0_HL",
+      "target": "N07_HL",
+      "base": "C0_HL",
+      "family": "sensitivity_fleet_effect",
+      "source": "PAP H-S「在宅水準と K6 の前提で、台数の効果の向きが変わらないか」。同じ前提の中の台数の効果（N07−C0 と並べて読む）。解釈（README）"
+    },
+    {
+      "id": "N07_HH-C0_HH",
+      "target": "N07_HH",
+      "base": "C0_HH",
+      "family": "sensitivity_fleet_effect",
+      "source": "同上"
+    },
+    {
+      "id": "N07_T0-C0_T0",
+      "target": "N07_T0",
+      "base": "C0_T0",
+      "family": "sensitivity_fleet_effect",
+      "source": "同上"
+    },
+    {
+      "id": "P07-N14",
+      "target": "P07",
+      "base": "N14",
+      "family": "hypothesis",
+      "source": "事前記録 §1-1（2026-12-20 追加）：PAP の仮説 H2・H5 の相手"
+    },
+    {
+      "id": "PQW07-N14",
+      "target": "PQW07",
+      "base": "N14",
+      "family": "hypothesis",
+      "source": "事前記録 §1-1（2026-12-20 追加）：PAP の仮説 H2・H5 の相手",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    },
+    {
+      "id": "PQW07-N21",
+      "target": "PQW07",
+      "base": "N21",
+      "family": "hypothesis",
+      "source": "事前記録 §1-1（2026-12-20 追加）：PAP の仮説 H2・H5 の相手",
+      "reading_note": "事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む"
+    }
+  ],
+  "not_compared": {
+    "B0": "PAP：v1 R0 の再現確認（照合は技術判定。卒論の比較の組に入れない）",
+    "B1": "PAP：v1 R1 u50 の再現確認（同上）"
+  },
+  "rank_groups": [
+    {
+      "id": "fleet_series",
+      "conditions": [
+        "C0",
+        "N04",
+        "N07",
+        "N11",
+        "N14",
+        "N21"
+      ],
+      "source": "PAP H1・発表用の図（台数）。§1-3 の「最も少ない条件」を示す組（解釈。README）"
+    },
+    {
+      "id": "n07_operation",
+      "conditions": [
+        "N07",
+        "P07",
+        "Q07",
+        "W07",
+        "PQW07"
+      ],
+      "source": "PAP H2〜H5 の7台の運用。§1-3 の組（解釈。README）"
+    }
+  ],
+  "pillar1_rule": {
+    "note": "事前記録 §2.6：Type4 の逃げ遅れ人数が一貫して減少＝改善、一貫して増加＝悪化、他は判別できない（割合は分母固定のため人数と同じ向き。並べて示す）",
+    "count_column": "type4_left_behind_count"
+  },
+  "value_class_rule": {
+    "note": "事前記録 §2.7：柱①・柱②の判定から5分類"
+  }
+}
