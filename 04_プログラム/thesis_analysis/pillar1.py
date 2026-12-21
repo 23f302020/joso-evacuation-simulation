@@ -40,6 +40,10 @@ def summarize(counts: Counter) -> dict:
     for name in CLASSES:
         out[f'type4_{name}_count'] = counts.get(name, 0)
         out[f'type4_{name}_rate'] = counts.get(name, 0) / denominator if denominator else math.nan
+    # 域外退出を除いた見方（事前記録 §2.6）：分母に残し、避難できた人に数えない。参考列で、判定には使わない
+    not_counted = counts.get(LEFT_BEHIND, 0) + counts.get(EXITED, 0)
+    out['type4_left_behind_or_exit_count'] = not_counted
+    out['type4_left_behind_or_exit_rate'] = not_counted / denominator if denominator else math.nan
     return out
 
 

@@ -45,6 +45,16 @@
     ],
     "reference": [
       {
+        "column": "type4_left_behind_or_exit_count",
+        "pillar": 1,
+        "note": "域外退出を除いた見方（逃げ遅れ＋域外退出、事前記録 §2.6）。参考、判定には使わない"
+      },
+      {
+        "column": "type4_left_behind_or_exit_rate",
+        "pillar": 1,
+        "note": "同上の割合（分母は Type4 全員で固定）。参考、判定には使わない"
+      },
+      {
         "column": "p2_main_timeloss_per_vehicle_s",
         "note": "§2.3-5 1台あたり（参考）"
       },

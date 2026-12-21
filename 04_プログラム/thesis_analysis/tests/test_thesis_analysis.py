@@ -173,6 +173,9 @@ def test_pillar1_classes_and_fixed_denominator(small_run):
     assert s['type4_evacuated_before_start_count'] == 1
     assert s['type4_left_behind_count'] == 2     # time_limit と undeparted
     assert s['type4_left_behind_rate'] == pytest.approx(0.4)
+    # 域外退出を除いた見方：逃げ遅れ2人＋域外1人、分母は5人のまま
+    assert s['type4_left_behind_or_exit_count'] == 3
+    assert s['type4_left_behind_or_exit_rate'] == pytest.approx(0.6)
 
 
 # ---------- 判定規則（§1） ----------
