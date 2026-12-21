@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>最終論文の設計と章構成</title>
+<style>
+:root{
+  --ink:#1f2a33; --sub:#5a6873; --line:#d9e0e5; --bg:#f7f9fa; --card:#fff;
+  --ready:#2f5f80; --ready-bg:#e8f1f7;
+  --hold:#a85a10; --hold-bg:#fff2de;
+  --part:#3d7a5c; --part-bg:#e7f4ec;
+  --new:#b03a2e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif;line-height:1.75;font-size:15px}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 20px 64px}
+header{border-bottom:3px solid var(--ink);padding-bottom:16px;margin-bottom:24px}
+header .meta{color:var(--sub);font-size:13px}
+h1{font-size:26px;margin:4px 0 8px;letter-spacing:.02em}
+.title-box{background:var(--card);border-left:5px solid var(--ready);padding:12px 16px;margin:12px 0;font-weight:700}
+.title-box small{display:block;font-weight:400;color:var(--sub)}
+h2{font-size:20px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:16px;margin:24px 0 8px}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 18px;font-size:14px}
+nav.toc a{color:var(--ready);text-decoration:none;margin-right:14px;white-space:nowrap}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0;font-size:13px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:999px;vertical-align:middle;white-space:nowrap}
+.chip.ready{background:var(--ready-bg);color:var(--ready)}
+.chip.hold{background:var(--hold-bg);color:var(--hold);border:1px dashed var(--hold)}
+.chip.part{background:var(--part-bg);color:var(--part)}
+.chip.new{background:#fdecea;color:var(--new)}
+.pillars{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pillar{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.pillar h3{margin:0 0 6px}
+.pillar .tag{font-size:12px;color:var(--sub)}
+.p1{border-top:5px solid var(--ready)} .p2{border-top:5px solid #6b7c8a}
+.stance{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.stance div{background:var(--card);border:1px solid var(--line);border-left:5px solid #8a6d3b;border-radius:8px;padding:12px 16px;font-size:14px}
+.stance b{display:block;margin-bottom:4px}
+.note{background:#fffbea;border:1px solid #efe1a6;border-radius:8px;padding:10px 14px;font-size:14px;margin-top:14px}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:14px;margin:8px 0 4px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#eef2f5;font-weight:700;white-space:nowrap}
+td.c{text-align:center;white-space:nowrap}
+tr.chrow td{background:#f1f4f6;font-weight:700}
+.flow{display:flex;flex-direction:column;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 12px}
+.node{border-radius:8px;padding:8px 14px;text-align:center;font-size:14px;min-width:240px;max-width:520px}
+.node b{display:block}
+.node.ready{background:var(--ready-bg);border:1.5px solid var(--ready)}
+.node.hold{background:var(--hold-bg);border:1.5px dashed var(--hold)}
+.node.part{background:var(--part-bg);border:1.5px solid var(--part)}
+.arrow{width:2px;height:18px;background:#9aa7b1;position:relative}
+.arrow::after{content:"";position:absolute;left:-5px;bottom:-2px;border:6px solid transparent;border-top-color:#9aa7b1}
+.row{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.row .node{min-width:200px;max-width:300px}
+.flow-label{font-size:12px;color:var(--sub);margin:4px 0}
+.toc-tree{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ch{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.ch h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ch ul{list-style:none;margin:0;padding:0}
+.ch li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px dotted var(--line);font-size:14px}
+.ch li:first-child{border-top:none}
+.ch.hold{border-style:dashed;border-color:#e0b57f}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:6px 14px}
+summary{cursor:pointer;font-weight:700;padding:6px 0}
+details[open] summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+.role{color:var(--sub);font-size:14px;margin:6px 0}
+ol,ul.plain{padding-left:22px}
+.small{font-size:13px;color:var(--sub)}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;margin-left:4px}
+.st.done{background:#dff3e6;color:#1d6b3c;border:1px solid #8cc9a3}
+.st.part{background:#fff1cc;color:#7a5600;border:1px solid #e6c463}
+.st.todo{background:#f1f3f5;color:#6b7680;border:1px solid #cfd6dc}
+.pair{white-space:nowrap}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eef1f3;margin:6px 0 2px}
+.seg.done{background:#3a9a62}.seg.part{background:#e2b43c}.seg.todo{background:#cfd6dc}
+.barlab{font-size:12px;color:var(--sub)}
+.mini{font-size:12px;color:var(--sub);margin-bottom:6px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.sumcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.sumcard b{font-size:16px;margin-right:8px}
+td.dots{letter-spacing:2px;font-size:16px;white-space:nowrap}
+.dot.done{color:#2f8a55}.dot.part{color:#c9951a}.dot.todo{color:#a8b2ba}
+table.goals tr.r-done td:first-child{border-left:4px solid #3a9a62}
+table.goals tr.r-part td:first-child{border-left:4px solid #e2b43c}
+table.goals tr.r-todo td:first-child{border-left:4px solid #cfd6dc}
+@media (max-width:720px){.summary{grid-template-columns:1fr}}
+.ck{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap;margin-left:4px}
+.ck.wait{background:#fdecea;color:#a3271b;border:1px dashed #d9776b}
+.ck.ok{background:#dff3e6;color:#1d6b3c;border:1px solid #8cc9a3}
+.ck.none{color:#a8b2ba}
+.checkbanner{background:#fdecea;border:1px solid #e3a59d;border-left:6px solid #b03a2e;border-radius:8px;padding:10px 14px;margin:10px 0;font-size:14px}
+.summary3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin:10px 0}
+.bignum{font-size:26px;font-weight:700;margin-top:6px}.bignum small{font-size:12px;color:var(--sub);font-weight:400}
+.waitnum{color:#b03a2e}
+.tbc{display:inline-block;font-size:11px;font-weight:700;background:#fff1cc;color:#7a5600;border-radius:4px;padding:0 5px;margin-right:3px}
+@media (max-width:720px){.summary3{grid-template-columns:1fr}}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:12px;font-size:12px;color:var(--sub)}
+@media (max-width:720px){.pillars,.toc-tree,.stance{grid-template-columns:1fr}.node{min-width:0}th{white-space:normal}}
+@media print{body{background:#fff}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="meta">2026年12月15日 執筆設計案 ｜ 12月17日 レビュー反映 ｜ 12月18日 節ごとの小さなゴールと構成の更新 ｜ 12月19日 記述状況の表示 ｜ 12月20日 第3章・付録A・Bの本文草稿（チェック前） ｜ 元ファイル：最終論文の設計と章構成.md</div>
+  <h1>最終論文の設計と章構成</h1>
+  <div class="title-box">仮題　河川氾濫時の避難支援におけるデマンド交通の導入価値
+    <small>― 常総市を対象とした逃げ遅れ人数と交通渋滞の分析 ―</small></div>
+  <div class="legend">
+    <span><span class="chip ready">書ける</span> 既存資料から起稿できる</span>
+    <span><span class="chip part">一部書ける</span> 一部だけ先に書ける</span>
+    <span><span class="chip hold">保留</span> runV2のデータ取得後に書く</span>
+    <span><span class="chip new">新</span> 12月18日に追加・変更</span>
+    <span><span class="st done">● 完了</span><span class="st part">◐ 一部</span><span class="st todo">○ 未着手</span> 記述状況（設計／本文）</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+    <span><span class="ck wait">未</span><span class="ck ok">済</span> 本人・先生チェック</span>
+  </div>
+  <div class="checkbanner" id="topbanner"><b>チェック状況</b>　本文草稿のある 10 節（第3章3.1〜3.8、付録A・B）は、<b>本人チェック：未</b>／<b>先生チェック：未</b>。草稿は2026-12-20にClaudeが既存資料から作成したもので、内容はまだ確定していない。草稿は <a href="本文草稿/第3章_研究方法_草稿v01.md">第3章</a>・<a href="本文草稿/付録A_基礎分析と修正履歴_草稿v01.md">付録A</a>・<a href="本文草稿/付録B_入力と計算条件_草稿v01.md">付録B</a>。</div>
+  <nav class="toc">
+    <a href="#purpose">1 研究目的と2本柱</a>
+    <a href="#flow">論文の流れ</a>
+    <a href="#contents">2 目次と記述状況</a>
+    <a href="#goals">3 小さなゴールと記述状況</a>
+    <a href="#detail">各章の設計</a>
+    <a href="#method">第3章の表</a>
+    <a href="#figures">4 図表の配置</a>
+    <a href="#order">5 執筆順と確認事項</a>
+    <a href="#log">6 修正の記録</a>
+  </nav>
+</header>
+
+<h2 id="purpose">1　研究目的と論文全体の設計</h2>
+<p>平常時に地域の移動を支えるデマンド交通を災害時の避難に活用すると、どのような価値が生まれるか。2015年9月の鬼怒川氾濫を事例に、茨城県常総市の鬼怒川沿いの対象地域（水理計算域）で車両の台数と運行方法を変え、住民の避難と道路交通に及ぼす影響を調べる。</p>
+
+<div class="pillars">
+  <div class="pillar p1">
+    <span class="tag">柱① ｜ 登録上の主指標</span>
+    <h3>災害時の逃げ遅れ人数の低減</h3>
+    <p>runV2の正式登録版PAP（資料11）の主指標「Type4の逃げ遅れ人数と割合」と、事前仮説H1〜H5で答える。</p>
+  </div>
+  <div class="pillar p2">
+    <span class="tag">柱② ｜ 副指標による探索的な評価（事前仮説なし）</span>
+    <h3>道路交通への影響</h3>
+    <p>損失時間と停止台数の時間積分。PAPは「デマンド交通で渋滞が減ることは、この土台では示せない見込み」と登録しているため、向きを含まない名前で扱う。モデル内での条件間の相対比較に限る。</p>
+  </div>
+</div>
+
+<div class="stance">
+  <div><b>結論の向きを決めておかない <span class="chip new">新</span></b>
+    「導入したが逃げ遅れの低減は小さかった」「道路交通の負担が増えた」も、そのまま結論になる。その場合は理由と、どの運用なら変わり得るか（5.3）を考察の中心にする。結果に合わせて問いや指標を変えない。</div>
+  <div><b>結論を当てはめる範囲 <span class="chip new">新</span></b>
+    対象は鬼怒川に近い水理計算域。川の近くと遠くでは浸水・閉鎖・避難の条件が大きく異なるため、常総市全域には一般化しない。広げても条件の近い周辺まで（5.5）。</div>
+</div>
+<p class="note">「最も少ない条件」は比較した条件の中での順位であり、最適化ではない。5 seedで順位が入れ替わる場合は、その入れ替わりを示す（3.8の判定規則）。</p>
+
+<h3>研究課題と章の対応</h3>
+<table>
+<tr><th>研究課題</th><th>事前仮説</th><th>方法</th><th>結果</th><th>考察</th><th>結論</th></tr>
+<tr><td>①-a 台数を増やすと、導入なしに比べて逃げ遅れ人数はどう変わるか</td><td class="c">H1</td><td class="c">3.5〜3.8</td><td class="c">4.1〜4.2</td><td class="c">5.1</td><td class="c">6.1</td></tr>
+<tr><td>①-b 7台のまま運行方法を変えると、逃げ遅れ人数はどう変わるか。域外へ運ぶ条件は「区分の移動」として読む</td><td class="c">H2〜H5</td><td class="c">3.5〜3.8</td><td class="c">4.2</td><td class="c">5.1・5.3</td><td class="c">6.1</td></tr>
+<tr><td>② 同じ導入条件で、道路上の時間損失や停止の負担はどう変わるか</td><td class="c">なし<br>（探索的）</td><td class="c">3.7〜3.8</td><td class="c">4.1・4.3</td><td class="c">5.2・5.3</td><td class="c">6.2</td></tr>
+<tr><td>前提を変えたとき、①の導入効果は保たれるか</td><td class="c">H-S</td><td class="c">3.6・3.8</td><td class="c">4.4</td><td class="c">5.5</td><td class="c">6.4</td></tr>
+<tr><td>総合　避難支援と道路交通の両面から、どのような導入価値があるか</td><td class="c">—</td><td class="c">3.7〜3.8</td><td class="c">4.1〜4.4</td><td class="c">5.3〜5.5</td><td class="c">6.3</td></tr>
+</table>
+<p class="small">執筆範囲：第1〜3章と5.5の一部（予備実験の制約、実測照合の範囲、結論を当てはめる範囲）は既存資料から起稿できる。第4章、5.1〜5.4、5.5の結果に関わる部分、第6章、要旨は保留。</p>
+
+<h3 id="flow">ひと目で見る論文の流れ</h3>
+<div class="flow">
+  <div class="node ready"><b>第1章　研究目的</b>災害時にデマンド交通を活用する価値は何か</div>
+  <div class="arrow"></div>
+  <div class="node ready"><b>第2章　常総市の水害と既往研究</b>移動手段の確保と自動車の集中が課題</div>
+  <div class="arrow"></div>
+  <div class="node ready"><b>3.1　簡易実験（予備実験v1）</b>ゴールに向けて何を確かめたか</div>
+  <div class="arrow"></div>
+  <div class="node ready"><b>3.2　使用データ</b>簡易実験と本実験で使うデータを集める</div>
+  <div class="arrow"></div>
+  <div class="node ready"><b>3.3　簡易実験の結果と設計要件</b>何が評価できず、何を足すか</div>
+  <div class="arrow"></div>
+  <div class="node ready"><b>3.4〜3.8　本実験の設計</b>モデル・対象者・条件・指標・判定規則</div>
+  <div class="arrow"></div>
+  <div class="node hold"><b>4.1　導入なし条件の状況</b>比較の基準と再現の確認</div>
+  <div class="arrow"></div>
+  <div class="flow-label">同じ台数・運行方法で比較する</div>
+  <div class="row">
+    <div class="node hold"><b>4.2　逃げ遅れ人数の結果</b></div>
+    <div class="node hold"><b>4.3　道路交通の結果</b></div>
+    <div class="node hold"><b>4.4　感度分析</b></div>
+  </div>
+  <div class="arrow"></div>
+  <div class="row">
+    <div class="node hold"><b>5.1　避難支援の考察</b>配車・経路・施設の空き</div>
+    <div class="node hold"><b>5.2　道路交通の考察</b>追加車両・空車走行</div>
+  </div>
+  <div class="arrow"></div>
+  <div class="node hold"><b>5.3　デマンド交通の運用方法の検討</b>どの運用が効き、何を変え得るか</div>
+  <div class="arrow"></div>
+  <div class="row">
+    <div class="node hold"><b>5.4　両面からみた導入価値</b>5分類と、既存7台か増車か</div>
+    <div class="node part"><b>5.5　限界と適用範囲</b>対象地域の外へは広げない</div>
+  </div>
+  <div class="arrow"></div>
+  <div class="node hold"><b>第6章　結論</b>効果が小さい・悪化も結論になり得る</div>
+</div>
+
+<h2 id="contents">2　目次と記述状況</h2>
+<p class="small">各節の右に <b>設計</b>・<b>本文</b> の状態（●完了　◐一部　○未着手）と、草稿がある節には <b>本人／先生のチェック</b> を示す。</p>
+<div class="toc-tree">
+<div class="ch"><h3>第1章　序論</h3><div class="mini">設計 <div class="bar"><span class="seg done" style="flex:3"></span><span class="seg part" style="flex:1"></span></div><div class="barlab">●3　◐1　○0　／4</div></div><div class="mini">本文 <div class="bar"><span class="seg done" style="flex:3"></span><span class="seg part" style="flex:1"></span></div><div class="barlab">●3　◐1　○0　／4</div></div><ul>
+<li><span>1.1　地域の移動を支えるデマンド交通</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st part" title="本文：一部">◐ 一部</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>1.2　河川氾濫時の避難における二つの課題</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>1.3　研究目的と研究課題</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>1.4　論文の構成と中間発表からの変更点</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+</ul></div>
+<div class="ch"><h3>第2章　対象地域と既往研究</h3><div class="mini">設計 <div class="bar"><span class="seg done" style="flex:1"></span><span class="seg part" style="flex:2"></span><span class="seg todo" style="flex:1"></span></div><div class="barlab">●1　◐2　○1　／4</div></div><div class="mini">本文 <div class="bar"><span class="seg done" style="flex:2"></span><span class="seg part" style="flex:2"></span></div><div class="barlab">●2　◐2　○0　／4</div></div><ul>
+<li><span>2.1　平成27年9月関東・東北豪雨と常総市の避難</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st part" title="本文：一部">◐ 一部</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>2.2　自動車の利用可能性と避難支援の対象</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>2.3　洪水避難行動と交通シミュレーションの既往研究</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st part" title="本文：一部">◐ 一部</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>2.4　本研究の位置づけ</span><span class="pair"><span class="st todo" title="設計：未着手">○ 未着手</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+</ul></div>
+<div class="ch"><h3>第3章　避難シミュレーションの構築と評価方法</h3><div class="mini">設計 <div class="bar"><span class="seg done" style="flex:8"></span></div><div class="barlab">●8　◐0　○0　／8</div></div><div class="mini">本文 <div class="bar"><span class="seg done" style="flex:8"></span></div><div class="barlab">●8　◐0　○0　／8</div></div><ul>
+<li><span>3.1　ゴールに向けた簡易実験（予備実験）</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.2　使用データ</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.3　簡易実験の結果と本実験への設計要件</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.4　道路閉鎖と移動のモデル化</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.5　本実験の避難者・車両・避難先の行動規則</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.6　デマンド交通の導入条件</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.7　評価指標と用語</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>3.8　比較手順と妥当性の確認</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+</ul></div>
+<div class="ch"><h3>第4章　シミュレーション結果</h3><div class="mini">設計 <div class="bar"><span class="seg part" style="flex:4"></span></div><div class="barlab">●0　◐4　○0　／4</div></div><div class="mini">本文 <div class="bar"><span class="seg todo" style="flex:4"></span></div><div class="barlab">●0　◐0　○4　／4</div></div><ul>
+<li><span>4.1　導入なし条件（C0）の避難と道路交通の状況</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>4.2　台数・運行方法と逃げ遅れ人数</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>4.3　台数・運行方法と道路交通</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>4.4　前提条件を変えた場合の感度分析</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+</ul></div>
+<div class="ch"><h3>第5章　考察</h3><div class="mini">設計 <div class="bar"><span class="seg part" style="flex:5"></span></div><div class="barlab">●0　◐5　○0　／5</div></div><div class="mini">本文 <div class="bar"><span class="seg part" style="flex:1"></span><span class="seg todo" style="flex:4"></span></div><div class="barlab">●0　◐1　○4　／5</div></div><ul>
+<li><span>5.1　逃げ遅れ人数と避難支援の条件</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>5.2　道路交通への影響と運行方法</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>5.3　デマンド交通の運用方法の検討</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>5.4　両面からみた導入価値</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>5.5　分析の限界と結論を当てはめる範囲</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st part" title="本文：一部">◐ 一部</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+</ul></div>
+<div class="ch"><h3>第6章　結論</h3><div class="mini">設計 <div class="bar"><span class="seg part" style="flex:4"></span></div><div class="barlab">●0　◐4　○0　／4</div></div><div class="mini">本文 <div class="bar"><span class="seg todo" style="flex:4"></span></div><div class="barlab">●0　◐0　○4　／4</div></div><ul>
+<li><span>6.1　逃げ遅れ人数への効果</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>6.2　道路交通への影響</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>6.3　デマンド交通を災害時に導入する価値</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>6.4　適用範囲と今後の課題</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+</ul></div>
+<div class="ch"><h3>要旨・付録</h3><div class="mini">設計 <div class="bar"><span class="seg done" style="flex:2"></span><span class="seg part" style="flex:2"></span><span class="seg todo" style="flex:1"></span></div><div class="barlab">●2　◐2　○1　／5</div></div><div class="mini">本文 <div class="bar"><span class="seg done" style="flex:2"></span><span class="seg todo" style="flex:3"></span></div><div class="barlab">●2　◐0　○3　／5</div></div><ul>
+<li><span>要旨　</span><span class="pair"><span class="st todo" title="設計：未着手">○ 未着手</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>付録A　基礎分析と修正履歴</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>付録B　入力と計算条件</span><span class="pair"><span class="st done" title="設計：完了">● 完了</span><span class="st done" title="本文：完了">● 完了</span><span class="ck wait" title="本人チェック：未">本人 未</span><span class="ck wait" title="先生チェック：未">先生 未</span></span></li>
+<li><span>付録C　試行記録と集計方法</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+<li><span>付録D　道路交通の詳細</span><span class="pair"><span class="st part" title="設計：一部">◐ 一部</span><span class="st todo" title="本文：未着手">○ 未着手</span></span></li>
+</ul></div>
+</div>
+<h2 id="goals">3　節ごとの小さなゴールと記述状況</h2>
+<div class="checkbanner"><b>チェック状況</b>　本文草稿のある 19 節（第3章3.1〜3.8、付録A・B）は、<b>本人チェック：未</b>／<b>先生チェック：未</b>。草稿は2026-12-20にClaudeが既存資料から作成したもので、内容はまだ確定していない。草稿は <a href="本文草稿/第3章_研究方法_草稿v01.md">第3章</a>・<a href="本文草稿/付録A_基礎分析と修正履歴_草稿v01.md">付録A</a>・<a href="本文草稿/付録B_入力と計算条件_草稿v01.md">付録B</a>。</div>
+<div class="summary3">
+<div class="sumcard"><b>設計</b><span class="small">何をどの資料で書くかが決まったか</span><div class="bar"><span class="seg done" style="flex:14"></span><span class="seg part" style="flex:18"></span><span class="seg todo" style="flex:2"></span></div><div class="barlab">●14　◐18　○2　／34</div></div>
+<div class="sumcard"><b>本文</b><span class="small">論文の文章が書けたか</span><div class="bar"><span class="seg done" style="flex:15"></span><span class="seg part" style="flex:4"></span><span class="seg todo" style="flex:15"></span></div><div class="barlab">●15　◐4　○15　／34</div></div>
+<div class="sumcard"><b>チェック</b><span class="small">本人・先生</span><div class="bignum">0<small> 済</small>　<span class="waitnum">19</span><small> 未（草稿あり）</small></div></div>
+</div>
+<table class="chsum"><tr><th>章</th><th>設計</th><th>本文</th><th>本人／先生</th><th>着手</th></tr>
+<tr><td>第1章　序論</td><td class="dots"><span class="dot part" title="1.1">◐</span><span class="dot done" title="1.2">●</span><span class="dot done" title="1.3">●</span><span class="dot done" title="1.4">●</span></td><td class="dots"><span class="dot part" title="1.1">◐</span><span class="dot done" title="1.2">●</span><span class="dot done" title="1.3">●</span><span class="dot done" title="1.4">●</span></td><td><span class="ck wait">未／未</span></td><td>今</td></tr>
+<tr><td>第2章　対象地域と既往研究</td><td class="dots"><span class="dot part" title="2.1">◐</span><span class="dot done" title="2.2">●</span><span class="dot part" title="2.3">◐</span><span class="dot todo" title="2.4">○</span></td><td class="dots"><span class="dot part" title="2.1">◐</span><span class="dot done" title="2.2">●</span><span class="dot part" title="2.3">◐</span><span class="dot done" title="2.4">●</span></td><td><span class="ck wait">未／未</span></td><td>今</td></tr>
+<tr><td>第3章　避難シミュレーションの構築と評価方法</td><td class="dots"><span class="dot done" title="3.1">●</span><span class="dot done" title="3.2">●</span><span class="dot done" title="3.3">●</span><span class="dot done" title="3.4">●</span><span class="dot done" title="3.5">●</span><span class="dot done" title="3.6">●</span><span class="dot done" title="3.7">●</span><span class="dot done" title="3.8">●</span></td><td class="dots"><span class="dot done" title="3.1">●</span><span class="dot done" title="3.2">●</span><span class="dot done" title="3.3">●</span><span class="dot done" title="3.4">●</span><span class="dot done" title="3.5">●</span><span class="dot done" title="3.6">●</span><span class="dot done" title="3.7">●</span><span class="dot done" title="3.8">●</span></td><td><span class="ck wait">未／未</span></td><td>今（草稿あり）</td></tr>
+<tr><td>第4章　シミュレーション結果</td><td class="dots"><span class="dot part" title="4.1">◐</span><span class="dot part" title="4.2">◐</span><span class="dot part" title="4.3">◐</span><span class="dot part" title="4.4">◐</span></td><td class="dots"><span class="dot todo" title="4.1">○</span><span class="dot todo" title="4.2">○</span><span class="dot todo" title="4.3">○</span><span class="dot todo" title="4.4">○</span></td><td>—</td><td>runV2後</td></tr>
+<tr><td>第5章　考察</td><td class="dots"><span class="dot part" title="5.1">◐</span><span class="dot part" title="5.2">◐</span><span class="dot part" title="5.3">◐</span><span class="dot part" title="5.4">◐</span><span class="dot part" title="5.5">◐</span></td><td class="dots"><span class="dot todo" title="5.1">○</span><span class="dot todo" title="5.2">○</span><span class="dot todo" title="5.3">○</span><span class="dot todo" title="5.4">○</span><span class="dot part" title="5.5">◐</span></td><td><span class="ck wait">未／未</span></td><td>5.5の一部は今、他はrunV2後</td></tr>
+<tr><td>第6章　結論</td><td class="dots"><span class="dot part" title="6.1">◐</span><span class="dot part" title="6.2">◐</span><span class="dot part" title="6.3">◐</span><span class="dot part" title="6.4">◐</span></td><td class="dots"><span class="dot todo" title="6.1">○</span><span class="dot todo" title="6.2">○</span><span class="dot todo" title="6.3">○</span><span class="dot todo" title="6.4">○</span></td><td>—</td><td>runV2後</td></tr>
+<tr><td>要旨・付録</td><td class="dots"><span class="dot todo" title="要旨">○</span><span class="dot done" title="付録A">●</span><span class="dot done" title="付録B">●</span><span class="dot part" title="付録C">◐</span><span class="dot part" title="付録D">◐</span></td><td class="dots"><span class="dot todo" title="要旨">○</span><span class="dot done" title="付録A">●</span><span class="dot done" title="付録B">●</span><span class="dot todo" title="付録C">○</span><span class="dot todo" title="付録D">○</span></td><td><span class="ck wait">未／未</span></td><td>付録A・Bは草稿あり</td></tr>
+</table>
+<p class="small">設計　●＝書く内容・根拠資料が決まり、表や図の下書きがある　◐＝枠は決まったが資料・表・データのどれかが残る　○＝枠も未定。<br>本文　●＝小さなゴールを満たし【要確認】が無い　◐＝書いたがゴールに足りない点か【要確認】が残る　○＝未執筆。<br>本人・先生　未＝まだチェックしていない　済＝チェック済み　—＝本文が無い。状態を変えたらMarkdownとこのHTMLを同時に直す。</p>
+<table class="goals"><tr><th>節</th><th>設計</th><th>本文</th><th>本人</th><th>先生</th><th>小さなゴール（本文がこの状態になったら完了）</th><th>着手</th><th>残り・先に必要なもの</th></tr>
+<tr class="chrow"><td colspan="8">第1章　序論</td></tr>
+<tr class="r-part"><td>1.1</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st part" title="本文：一部">◐ 一部</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>デマンド交通の仕組み・利用者・継続の課題を出典付きで説明でき、常総市の2015年度の運行規模（7台）の根拠が書けている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第1章_序論_本文v02.md">清書</a>・<a href="本文草稿/第1章_序論_草稿v01.md">草稿</a>。定義の出典・市の計画の継続の課題は反映済み。<span class="tbc">要確認</span>ふれあい号の運休開始日の原典</td></tr>
+<tr class="r-done"><td>1.2</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>「移動手段の確保」と「道路混雑」を同じ条件で調べる必要性を1段落で言える</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第1章_序論_本文v02.md">清書</a>・<a href="本文草稿/第1章_序論_草稿v01.md">草稿</a></td></tr>
+<tr class="r-done"><td>1.3</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>研究課題①-a・①-b・②と総合評価、評価範囲（水理計算域、採算外）、結論の向きを決めていないことが箇条で確定している</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第1章_序論_本文v02.md">清書</a>・<a href="本文草稿/第1章_序論_草稿v01.md">草稿</a>。「川の近く・遠く」を地形と氾濫水の流れを含む言い方に直した（5.5の修正案）</td></tr>
+<tr class="r-done"><td>1.4</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>章の流れと、中間発表（952人・最大407台）からの変更点を1段落で書けている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第1章_序論_本文v02.md">清書</a>・<a href="本文草稿/第1章_序論_草稿v01.md">草稿</a></td></tr>
+<tr class="chrow"><td colspan="8">第2章　対象地域と既往研究</td></tr>
+<tr class="r-part"><td>2.1</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st part" title="本文：一部">◐ 一部</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>決壊から避難までの時系列表と対象地域図ができ、図40と資料2のp.4を区別し、川の近くと遠くの違いを示せている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第2章_対象地域と既往研究_本文v02.md">清書</a>・<a href="本文草稿/第2章_対象地域と既往研究_草稿v01.md">草稿</a>。<span class="tbc">要確認</span>水理計算域の内外の定量比較、作業部会資料2 p.4の原図。<a href="図/図2-1_対象地域.png">図2-1</a>は既存データで作成済み</td></tr>
+<tr class="r-done"><td>2.2</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>PT区分表（5歳以上・20歳以上・65歳以上）ができ、Type4との違いを1文で言える</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第2章_対象地域と既往研究_本文v02.md">清書</a>・<a href="本文草稿/第2章_対象地域と既往研究_草稿v01.md">草稿</a></td></tr>
+<tr class="r-part"><td>2.3</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st part" title="本文：一部">◐ 一部</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>既往研究の比較表（対象・介入・指標・観測かモデルか）の各行に原著の該当箇所が付いている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第2章_対象地域と既往研究_本文v02.md">清書</a>・<a href="本文草稿/第2章_対象地域と既往研究_草稿v01.md">草稿</a>。<span class="tbc">要確認</span>本文非公開7本・本文未読4本の該当箇所（抄録の範囲で記述）</td></tr>
+<tr class="r-done"><td>2.4</td><td class="c"><span class="st todo" title="設計：未着手">○ 未着手</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>本研究の新しさを2〜3文で言え、2.3の表のどの空白を埋めるかを示せる</td><td class="c"><span class="chip part">今（2.3の後）</span></td><td><a href="本文草稿/第2章_対象地域と既往研究_本文v02.md">清書</a>・<a href="本文草稿/第2章_対象地域と既往研究_草稿v01.md">草稿</a>。J-STAGE・CiNii等の追加検索でも3つの空白は崩れず。近い研究を併記</td></tr>
+<tr class="chrow"><td colspan="8">第3章　避難シミュレーションの構築と評価方法</td></tr>
+<tr class="r-done"><td>3.1</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>簡易実験（Phase 3の要点とv1）の目的・設定・確かめたことが1表にまとまっている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。一般交通なし・全車0秒出発をrou.xmlで確認（2026-12-20）</td></tr>
+<tr class="r-done"><td>3.2</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>データ一覧表（出典・年次・単位・簡易実験と本実験のどちらで使うか・本実験で追加したか）ができ、対象地域の選び方を説明できる</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。OSM取得日・避難所一覧の版・A31aの来歴を確認。市全域の区画数は記録が無く、表に示さない（注1）</td></tr>
+<tr class="r-done"><td>3.3</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>v1の結果（0〜6人ほか）から設計要件（主指標の変更、K1〜K7）への対応表ができ、v1を見てから設計したことの開示文がある</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。891台の内訳をv1の出力から数え直した（2026-12-20）</td></tr>
+<tr class="r-done"><td>3.4</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>道路閉鎖・再経路探索の処理手順図ができ、簡易実験と本実験の共通部分と追加部分を区別できている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。u50は設計の判断行と実装にあり、登録文書の本文に無いことを事実として記述。「v1を継承」と書くかは本人・先生の判断</td></tr>
+<tr class="r-done"><td>3.5</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>Type4の定義・式・値と表3-1（v1と本実験の相違）ができている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。入力の受領書との照合はrunV2後</td></tr>
+<tr class="r-done"><td>3.6</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>実験条件表（台数、運行方法、2群の感度、再現確認）ができている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。runV2後に実行条件と照合</td></tr>
+<tr class="r-done"><td>3.7</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>指標定義、柱②の細部（対象車両・停止の定義・観測間隔）、5分類、用語表が確定している</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。tripinfoの範囲をSUMO 1.26.0のソースで確認し、<a href="../../../03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_論文上の読み方_事前記録_20261220.md">事前記録</a>§2.3を改めた</td></tr>
+<tr class="r-done"><td>3.8</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>判定規則、B0・B1の照合方法、GEHだけで照合したことが書けている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/第3章_研究方法_本文v02.md">清書</a>・<a href="本文草稿/第3章_研究方法_草稿v01.md">草稿</a>。判定規則・GEHの扱いは<a href="../../../03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_論文上の読み方_事前記録_20261220.md">事前記録</a>で決定済み</td></tr>
+<tr class="chrow"><td colspan="8">第4章　シミュレーション結果</td></tr>
+<tr class="r-part"><td>4.1</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>C0の4区分表、GEHの値、損失時間と停止の水準、採用試行数が入っている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。runV2のデータ</td></tr>
+<tr class="r-part"><td>4.2</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>図4-2と3つの見方の表ができ、台数系列と運行方法を分けて示せている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。4.1</td></tr>
+<tr class="r-part"><td>4.3</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>図4-3・4-4ができ、総量と1台あたり・車種別を示せている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。4.1</td></tr>
+<tr class="r-part"><td>4.4</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>表4-3（比較相手の列付き）ができ、2群を分けて示せている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。4.2</td></tr>
+<tr class="chrow"><td colspan="8">第5章　考察</td></tr>
+<tr class="r-part"><td>5.1</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>H1〜H5ごとに「一貫した差／判別できない」と、その理由の候補が書けている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。4.2</td></tr>
+<tr class="r-part"><td>5.2</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>道路交通の変化（増えた場合も含む）の理由の候補が、走行台数・空車走行の記録と対応している</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。4.3</td></tr>
+<tr class="r-part"><td>5.3</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>試した運用の効き方を表にまとめ、試していない運用の提案を「未検証」と分けて書けている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.1・5.2</td></tr>
+<tr class="r-part"><td>5.4</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>表5-1で全条件を5分類に当てはめ、既存7台と増車を分けて論じている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.3</td></tr>
+<tr class="r-part"><td>5.5</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st part" title="本文：一部">◐ 一部</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>限界の一覧と、結論を当てはめる範囲（水理計算域、広げても条件の近い周辺まで）が書けている</td><td class="c"><span class="chip part">今（一部）・後</span></td><td><a href="本文草稿/第5章_5.5_限界と適用範囲_本文v02.md">清書</a>・<a href="本文草稿/第5章_5.5_限界と適用範囲_草稿v01.md">草稿</a>（前半：適用範囲と限界23項目）。後半は感度分析（4.4）の結果後。<span class="tbc">要確認</span>3件</td></tr>
+<tr class="chrow"><td colspan="8">第6章　結論</td></tr>
+<tr class="r-part"><td>6.1</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>研究課題①に、数値と判定（一貫／判別できない）付きで2〜3文で答えている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.1</td></tr>
+<tr class="r-part"><td>6.2</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>研究課題②に、探索的評価であることを添えて2〜3文で答えている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.2</td></tr>
+<tr class="r-part"><td>6.3</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>導入価値を5分類で述べ、効果が小さい・悪化した場合もそのまま書いている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.4</td></tr>
+<tr class="r-part"><td>6.4</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>適用範囲と、試していない運用の検証などの今後の課題が書けている</td><td class="c"><span class="chip hold">後</span></td><td>枠のみ。5.3・5.5</td></tr>
+<tr class="chrow"><td colspan="8">要旨・付録</td></tr>
+<tr class="r-todo"><td>要旨</td><td class="c"><span class="st todo" title="設計：未着手">○ 未着手</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>背景・目的・方法・2本柱の結果・導入価値が規定の字数に収まっている</td><td class="c"><span class="chip hold">後</span></td><td>提出要領（字数）と全章</td></tr>
+<tr class="r-done"><td>付録A</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>座標の照合、施設抽出の制約、旧一斉出発の試算、Phase 3の判定が収まっている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/付録A_基礎分析と修正履歴_本文v02.md">清書</a>・<a href="本文草稿/付録A_基礎分析と修正履歴_草稿v01.md">草稿</a>。避難所一覧の版と取得日を記入</td></tr>
+<tr class="r-done"><td>付録B</td><td class="c"><span class="st done" title="設計：完了">● 完了</span></td><td class="c"><span class="st done" title="本文：完了">● 完了</span></td><td class="c"><span class="ck wait" title="本人チェック：未">本人 未</span></td><td class="c"><span class="ck wait" title="先生チェック：未">先生 未</span></td><td>データ加工、住民区分、閉鎖規則、配車規則、ソフトウェアの版と設定が一覧になっている</td><td class="c"><span class="chip ready">今</span></td><td><a href="本文草稿/付録B_入力と計算条件_本文v02.md">清書</a>・<a href="本文草稿/付録B_入力と計算条件_草稿v01.md">草稿</a>。SUMO 1.26.0＋パッチ2件、Python 3.13系を記入</td></tr>
+<tr class="r-part"><td>付録C</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>試行ID・シード・採否と、出力ファイルから図表への対応表ができている</td><td class="c"><span class="chip hold">後</span></td><td>runV2の試行記録</td></tr>
+<tr class="r-part"><td>付録D</td><td class="c"><span class="st part" title="設計：一部">◐ 一部</span></td><td class="c"><span class="st todo" title="本文：未着手">○ 未着手</span></td><td class="c"><span class="ck none">—</span></td><td class="c"><span class="ck none">—</span></td><td>時間帯別・主要路線別の損失時間と停止の図がある</td><td class="c"><span class="chip hold">後</span></td><td>runV2のデータ</td></tr>
+</table>
+
+<h2 id="detail">各章の設計（クリックで開く）</h2>
+
+<details>
+<summary>前付　表紙・要旨・目次</summary>
+<p>表紙は仮題を用いて準備する。要旨は「背景と目的 → 対象と比較方法 → 2本柱の結果 → 導入価値」の順に本文完成後にまとめる。書式・字数・図表目次の要否は学科の卒論提出要領に合わせる（要領は未入手）。</p>
+</details>
+
+<details>
+<summary>第1章　序論</summary>
+<p class="role">役割：デマンド交通を災害時にも活用する意義を示し、評価したい二つの問いを提示する。</p>
+<table>
+<tr><th>節</th><th>書く内容</th></tr>
+<tr><td>1.1　地域の移動を支えるデマンド交通</td><td>予約に応じる運行の仕組み、日常の利用者、運行継続の課題。既存車両の災害時活用を、地域交通に新たな役割を持たせる案として位置づける。</td></tr>
+<tr><td>1.2　河川氾濫時の避難における二つの課題</td><td>車を使いにくい住民の移動手段の確保と、自動車避難の集中に伴う道路混雑。迎車・輸送にも道路を使うため、両面を同じ条件で調べる必要性を述べる。</td></tr>
+<tr><td>1.3　研究目的と研究課題</td><td>研究課題と総合評価。柱①は主指標、柱②は副指標による探索的な評価。範囲は水理計算域で、常総市全域には一般化しない。採算は範囲外。効果が小さい・悪化するという結果も答えになり得る。</td></tr>
+<tr><td>1.4　論文の構成と中間発表からの変更点</td><td>簡易実験 → データ → 本実験の設計 → 結果 → 運用方法と導入価値の流れ。中間発表（952人、最大407台）からの変更点を1段落。</td></tr>
+</table>
+</details>
+
+<details>
+<summary>第2章　対象地域と既往研究</summary>
+<p class="role">役割：常総市で実際に生じた問題を確認し、実態調査だけでは答えられない導入条件の比較へつなげる。</p>
+<table>
+<tr><th>節</th><th>書く内容</th></tr>
+<tr><td>2.1　平成27年9月関東・東北豪雨と常総市の避難</td><td>決壊地点、浸水の進行、避難先、橋梁周辺の交通を地図と時系列で示す。図40（12〜13時）と資料2のp.4（14〜15時）を区別する。実災害の渋滞の記録はここにまとめる。川に近い地域と遠い地域の違いも示す（範囲設定の根拠）。</td></tr>
+<tr><td>2.2　自動車の利用可能性と避難支援の対象</td><td>免許、車、同乗、徒歩、経路の順に整理。PTの代理区分は5歳以上・20歳以上・65歳以上を並べ、Type4とは別と明記。推計は3.5へ。</td></tr>
+<tr><td>2.3　洪水避難行動と交通シミュレーションの既往研究</td><td>対象・手段・比較条件・評価指標で整理。災害時のデマンド交通を扱う文献は2.4の前に調査を済ませる。</td></tr>
+<tr><td>2.4　本研究の位置づけ</td><td>同じ場面で避難と道路の負担を調べる意義。新しさの主張は文献調査の後に確定。</td></tr>
+</table>
+</details>
+
+<details>
+<summary>第3章　避難シミュレーションの構築と評価方法</summary>
+<p class="role">役割：ゴールに向けた簡易実験 → 使用データの収集 → 簡易実験の結果から導いた本実験の設計、の順に追えるようにする。</p>
+<table>
+<tr><th>節</th><th>書く内容</th></tr>
+<tr><td>3.1　ゴールに向けた簡易実験（予備実験）</td><td>(1) 予備検討：Phase 3の固定経路シャトル比較（一貫した方向差を検出できず。15組は独立でない。詳細は付録A）。(2) 既存モデル（v1）：14条件×5 seed、一般交通なし、出発は2時間に分散、満員でその場で終了、主指標は施設受入。目的と設定を1表に。〔資料5・7〕</td></tr>
+<tr><td>3.2　使用データ</td><td>人口メッシュ、道路網、浸水、通行規制、避難施設、交通量、免許・世帯の統計の一覧。簡易実験と本実験のどちらで使うか、本実験で追加したデータ（交通センサス、町丁別世帯人員、県警の免許統計、出口の判定など）を区別。対象地域（水理計算域）の選定、域外人口の扱い。座標の訂正は要点だけ。〔資料3・4・6・11・13〕</td></tr>
+<tr><td>3.3　簡易実験の結果と本実験への設計要件</td><td>v1の全70試行で、施設が受け入れたType4は各回0〜6人。代表例の終状態、満員時刻、混雑が小さかった理由の候補。「結果 → 設計要件（主指標の変更、K1〜K4・K6・K7）」の対応表。v1の1 seedを見てから設計したことの開示。v1の記述では「逃げ遅れ」を使わない。〔資料7〜10〕</td></tr>
+<tr><td>3.4　道路閉鎖と移動のモデル化</td><td>静的経路探索の判定と、SUMO・TraCIによる車両・歩行者・閉鎖・再経路探索。簡易実験と本実験の共通部分と追加部分を区別。</td></tr>
+<tr><td>3.5　本実験の避難者・車両・避難先の行動規則</td><td>住民区分、出発時刻、手段、行き先、受入と満員時の処理。Type4の定義と推計（中央524人・低615人・高441人。推計値）。表3-1。〔資料11・13〕</td></tr>
+<tr><td>3.6　デマンド交通の導入条件</td><td>台数、相乗り、優先順、満員時の行き先。感度条件は2群に分ける。</td></tr>
+<tr><td>3.7　評価指標と用語</td><td>柱①は3つの見方。柱②の対象車両・停止の定義・観測間隔・単位。5分類と用語表。</td></tr>
+<tr><td>3.8　比較手順と妥当性の確認</td><td>同じseedの差、判定規則、B0・B1とv1の照合、実測との照合は交通量のGEHだけ。</td></tr>
+</table>
+<p class="small">第3章に置く表の詳細は <a href="#method">下の「第3章の表」</a>。</p>
+</details>
+
+<details>
+<summary>第4章　シミュレーション結果（全節保留）</summary>
+<p class="role">効果が小さい・悪化した結果も、そのまま示す。</p>
+<table>
+<tr><th>節</th><th>掲載内容</th></tr>
+<tr><td>4.1　導入なし条件（C0）の避難と道路交通の状況</td><td>4区分の内訳、背景交通のGEH、損失時間と停止の水準、採用した試行の数。</td></tr>
+<tr><td>4.2　台数・運行方法と逃げ遅れ人数</td><td>台数系列と運行方法を分けて示す。3つの見方を並べる。</td></tr>
+<tr><td>4.3　台数・運行方法と道路交通</td><td>総量と1台あたり、車種別。</td></tr>
+<tr><td>4.4　前提条件を変えた場合の感度分析</td><td>2群の感度条件を分けて示す。</td></tr>
+</table>
+</details>
+
+<details>
+<summary>第5章　考察</summary>
+<ul class="plain">
+  <li><b>5.1　逃げ遅れ人数と避難支援の条件</b> <span class="chip hold">保留</span>　H1〜H5と対応させる。</li>
+  <li><b>5.2　道路交通への影響と運行方法</b> <span class="chip hold">保留</span>　負担が増えた場合も、追加車両・空車走行・迎車の経路などから理由を説明する。</li>
+  <li><b>5.3　デマンド交通の運用方法の検討</b> <span class="chip new">新</span> <span class="chip hold">保留</span>
+    <ul>
+      <li>試した運用の比較から言えること：相乗り（P07）、Type4優先（Q07）、満員時の域外移送（W07）、3施策の併用（PQW07）、増車（N系列）が、逃げ遅れと道路交通にどう効いたか、効かなかったか。</li>
+      <li>試していない運用の提案：配車の順番や待ち期限、事前の配置、避難所の選び方、予約手段、平常時からの準備など。「未検証の提案」と明記し、6.4につなぐ。</li>
+    </ul></li>
+  <li><b>5.4　避難支援と道路交通の両面からみた導入価値</b> <span class="chip hold">保留</span>　表5-1で5分類に当てはめ、既存7台と増車を分ける。</li>
+  <li><b>5.5　分析の限界と結論を当てはめる範囲</b> <span class="chip part">一部書ける</span>
+    <ul>
+      <li>簡易実験（v1）で評価できなかったこと</li>
+      <li>実測との照合は交通量のGEHだけ。H-K0は比較できないと登録。未検証の仮説A・B</li>
+      <li>7台の水準だけを見る感度条件では、導入効果の頑健性を言えない</li>
+      <li>避難所4か所・定員1,007人の前提、524人が推計値であること</li>
+      <li><b>結論を当てはめる範囲</b>：川に近い水理計算域と川から遠い地域では条件が大きく異なる。常総市全域には広げず、広げても条件の近い周辺まで <span class="chip new">新</span></li>
+      <li>浸水下での運行上の課題（運転者の確保と安全、乗降時間、予約手段、費用）</li>
+    </ul></li>
+</ul>
+</details>
+
+<details>
+<summary>第6章　結論（全節保留）・後付</summary>
+<ul class="plain">
+  <li>6.1　逃げ遅れ人数への効果</li>
+  <li>6.2　道路交通への影響</li>
+  <li>6.3　デマンド交通を災害時に導入する価値（既存7台の運用変更と増車に分けて。効果が小さい・悪化した場合もそのまま述べる）</li>
+  <li>6.4　適用範囲と今後の課題（対象地域の外への適用、試していない運用の検証）</li>
+</ul>
+<table>
+<tr><th>後付</th><th>内容</th></tr>
+<tr><td>謝辞・参考文献</td><td>文中引用と文献一覧を対応させる。データには作成主体、対象年、版、取得先を付す。</td></tr>
+<tr><td>付録A　基礎分析と修正履歴</td><td>旧座標と正規座標の照合、施設抽出の制約、旧一斉出発の試算（中間発表の最大407台）、Phase 3の比較条件と判定。</td></tr>
+<tr><td>付録B　入力と計算条件</td><td>データ加工、住民区分、閉鎖規則、施設・出口、配車規則、ソフトウェアの版と設定。</td></tr>
+<tr><td>付録C　試行記録と集計方法</td><td>試行ID、シード、採否、出力ファイルと図表の対応、B0・B1の照合結果。</td></tr>
+<tr><td>付録D　道路交通の詳細</td><td>時間帯別・主要路線別の損失時間と停止。保留。</td></tr>
+</table>
+</details>
+
+<h2 id="method">第3章に置く表</h2>
+
+<h3>表3-1　既存モデル（v1）と本実験（runV2）の相違（3.5）</h3>
+<table>
+<tr><th>項目</th><th>v1</th><th>runV2</th></tr>
+<tr><td>主指標</td><td>Type4の施設受入</td><td>Type4の逃げ遅れ（4区分で報告）</td></tr>
+<tr><td>Type4</td><td>471人</td><td>65歳以上の17.0%（中央524人・低615人・高441人）</td></tr>
+<tr><td>Type3の割合</td><td>15%</td><td>在宅水準に連動（中央8.37%・低11.65%・高5.10%）</td></tr>
+<tr><td>世帯人員</td><td>一律2.3人</td><td>町丁別の国勢調査値</td></tr>
+<tr><td>私有車</td><td>3,930台（設定）</td><td>3,772台</td></tr>
+<tr><td>背景交通</td><td>なし</td><td>交通センサスに基づく（係数は在宅水準に連動）</td></tr>
+<tr><td>出発・需要</td><td>2時間に分散</td><td>K1（出発時刻）ほか</td></tr>
+<tr><td>満員時の処理</td><td>その場で終了</td><td>条件により域外の出口へ（W系）</td></tr>
+<tr><td>土台の追加</td><td>—</td><td>K1〜K4・K6・K7</td></tr>
+<tr><td>v1との橋渡し</td><td>—</td><td>B0・B1（v1の人口で走らせ照合）、施設受入の併記</td></tr>
+</table>
+<p class="small">値はPAP v2による。データ取得後に入力の受領書と照合する。</p>
+
+<h3>実験条件（3.6）　<span class="small">系列 joso_jdrt_corrected_dynamic_v2</span></h3>
+<table>
+<tr><th>比較の目的</th><th>条件</th><th>比較の読み方</th></tr>
+<tr><td>導入と台数</td><td>C0、N04、N07、N11、N14、N21</td><td>0・4・7・11・14・21台。運行規則をそろえて台数を変える。7台は2015年度の運行規模を参照。</td></tr>
+<tr><td>運行方法</td><td>P07、Q07、W07、PQW07</td><td>7台で相乗り、Type4優先、満員時の域外移送、3施策の併用。W07・PQW07は区分の移動として読む。5.3の運用方法の検討の材料。</td></tr>
+<tr><td>感度（導入効果を確かめられる）</td><td>C0_HL・C0_HH と N07_HL・N07_HH、C0_T0 と N07_T0</td><td>導入なしと対になっているので、前提を変えたときの導入効果を比べられる。</td></tr>
+<tr><td>感度（7台の水準だけ）</td><td>N07_X50、N07_K1H30、N07_K7N、N07_K7X13、N07_LV71</td><td>同じ前提のC0がない。7台の値の動きまでしか言えない。表4-3に「比較相手」の列を置く。</td></tr>
+<tr><td>再現確認</td><td>B0・B1</td><td>v1との技術的な照合用。導入効果の基準はC0。C0とB0は条件名で区別する。</td></tr>
+</table>
+
+<h3>評価指標（3.7）</h3>
+<table>
+<tr><th>柱</th><th>定義と示し方</th></tr>
+<tr><td>柱①<br>主指標</td><td>9月10日12時50分〜18時50分。人口水準ごとのType4全員が分母。施設受入・域外退出・開始前避難済み・逃げ遅れの4区分。図表では (a) 逃げ遅れ人数と割合、(b) 域外退出を除いた見方、(c) 施設受入 の3つを必ず並べる。</td></tr>
+<tr><td>柱②<br>副指標・探索的</td><td>損失時間と停止台数の時間積分（台・秒）。自家用車・背景交通・デマンド交通を分け、総量と1台あたりを示す。途中で消える車の扱い、停止の定義を決める。時間帯別・路線別は付録D。</td></tr>
+<tr><td>共通</td><td>差は「対象条件 − 基準条件」。台数別の図は5 seedの平均と最小〜最大、7台に破線で「2015年度の運行規模」。1枚の図に指標は1つ。</td></tr>
+<tr><td>導入価値の5分類</td><td>両面の改善／避難支援だけの改善／道路交通だけの改善／両立が難しい／判断材料の不足</td></tr>
+</table>
+
+<h3>用語表（3.7）</h3>
+<table>
+<tr><th>統一する語</th><th>使わない言い換え</th><th>注</th></tr>
+<tr><td>域外退出</td><td>境界退出、域外へ出た</td><td>条件名の「域外移送」（W系）とは区別</td></tr>
+<tr><td>損失時間</td><td>時間損失</td><td>SUMOのtimeLoss</td></tr>
+<tr><td>停止台数の時間積分</td><td>停止台数×時間、停止負担</td><td>単位は台・秒</td></tr>
+<tr><td>本実験（runV2）</td><td>v2</td><td>初出で系列名を添える</td></tr>
+<tr><td>簡易実験（既存モデルv1）</td><td>正規座標版v1、予備実験v1</td><td>初出で系列名を添える</td></tr>
+<tr><td>対象地域</td><td>計算域、水理域</td><td>初出で「鬼怒川沿いの水理計算域」と定義</td></tr>
+<tr><td>試行</td><td>run、セル</td><td>1設定×1 seedの1回分</td></tr>
+<tr><td>デマンド交通</td><td>支援車両</td><td>—</td></tr>
+<tr><td>逃げ遅れ</td><td>施設未受入</td><td>v1の「施設未受入」は域外退出を含む別の量</td></tr>
+<tr><td>導入なし条件（C0）</td><td>導入なし（無印）</td><td>B0も0台なので条件名を添える</td></tr>
+</table>
+
+<h3>判定規則（3.8）</h3>
+<p class="small">2026-12-17 ユーザー決定「すべておすすめで」。PAPは変えず、論文での読み方として結果を見る前に定める。</p>
+<ul class="plain">
+  <li>同じseedでの差（対象条件 − 基準条件）を5 seedすべてで求める。</li>
+  <li>5 seedとも差の符号が同じなら「一貫した差」、そうでなければ「判別できない」。差がゼロのseedがあれば「一貫」とは書かない。</li>
+  <li>「最も少ない条件」は5 seedの平均で示し、順位が入れ替わる回数を併記する。</li>
+  <li>全5 seedがそろう前に方式の向きを結論しない。W07・PQW07の差は区分の移動として読む。</li>
+  <li>研究の台帳への事前登録は未決。</li>
+</ul>
+
+<h2 id="figures">4　図表の配置案</h2>
+<table>
+<tr><th>掲載先</th><th>図表案</th><th>読者が確認すること</th></tr>
+<tr><td>2.1</td><td>図2-1　対象地域と避難にかかわる地理的条件</td><td>決壊地点、浸水域、道路・橋梁、避難施設。対象地域（水理計算域）の範囲</td></tr>
+<tr><td>2.2・2.3</td><td>表2-1　車の利用可能性に関する資料（5歳以上・20歳以上・65歳以上）／表2-2　既往研究の比較</td><td>対象年、母集団、標本と拡大推計の違い、比較対象</td></tr>
+<tr><td>3.1</td><td>表3-5　簡易実験の目的と設定（Phase 3、v1）</td><td>ゴールに向けて何を確かめたか</td></tr>
+<tr><td>3.2</td><td>表3-6　使用データの一覧（簡易実験・本実験の別）／図3-1　対象人口の抽出過程</td><td>出典・年次・単位、本実験で追加したデータ</td></tr>
+<tr><td>3.3</td><td>図3-3　v1の施設受入と準備時刻／表3-3　v1の交通の集計範囲／表3-7　v1の結果と設計要件の対応</td><td>簡易実験で何が評価できず、何を足したか</td></tr>
+<tr><td>3.4</td><td>図3-2　避難行動の処理手順</td><td>対象者の経路と終状態</td></tr>
+<tr><td>3.5〜3.8</td><td>表3-1　v1と本実験の相違／表3-4　実験条件／表3-2　評価指標・判定規則・用語</td><td>固定条件、変更条件、基準、対象、時刻、単位、読み方</td></tr>
+<tr><td>4.1〜4.4</td><td>表4-1　導入なし条件の状況／図4-2　逃げ遅れ人数（台数別）／図4-3　損失時間／図4-4　停止台数の時間積分／表4-3　感度分析</td><td><span class="chip hold">保留</span></td></tr>
+<tr><td>5.3</td><td>表5-2　運用方法ごとの効き方（試した運用）と、試していない運用の提案</td><td><span class="chip hold">保留</span></td></tr>
+<tr><td>5.4</td><td>表5-1　同一導入条件での2本柱の比較と5分類</td><td><span class="chip hold">保留</span></td></tr>
+</table>
+
+<h2 id="order">5　執筆順と確認事項</h2>
+<ol>
+  <li><b>第3章と付録B</b>から着手する。3.1（簡易実験）→ 3.2（データ）→ 3.3（設計要件）の順で書き、用語表、分母、終状態、比較基準、判定規則を先にそろえる。</li>
+  <li><b>第2章、第1章</b>の順で、実災害の記録と先行研究を研究課題につなげる。</li>
+  <li><b>5.5の書ける部分</b>（簡易実験の制約、実測照合の範囲、結論を当てはめる範囲）を作る。</li>
+  <li><b>runV2のデータ取得後</b>に照合を済ませ、保留節を結果・考察（5.1 → 5.2 → 5.3 → 5.4）・結論の順で埋める。最後に要旨と題目を確定する。</li>
+</ol>
+<h3>確認事項（未決・外部待ち）</h3>
+<ul class="plain">
+  <li>卒論本文の提出要領（ページ数、要旨、引用様式）。</li>
+  <li><b>【検討中】</b>読み方の規則を決めた時期の書き方。「本実験の計算の開始後，結果を見る前に」と書き足すか、いまの「結果を見る前に」のままにするか（2026-12-21 記録、本文は未変更）。</li>
+  <li>災害時のデマンド交通を直接扱った先行研究の調査（2.4の前提）。</li>
+  <li>3.8の判定規則を研究の台帳にも事前登録するか（PAPは変えない）。</li>
+  <li>runV2が提出に間に合わない場合の代替の目次（v1の70試行を結果の章に上げる案）を用意するか。</li>
+  <li>Parameter Registry v2に柱②の判定や停止の定義があるかの確認。</li>
+  <li>「川の近くと遠くで条件が大きく異なる」ことを示す根拠資料（浸水範囲と人口の分布など）の選定。</li>
+</ul>
+
+<h2 id="log">6　修正の記録</h2>
+<h3>2026-12-20</h3>
+<table>
+<tr><th>変更</th><th>内容</th><th>判断と理由</th></tr>
+<tr><td>本文草稿</td><td>第3章3.1〜3.8、付録A・Bの草稿を本文草稿/に作成（サブエージェント2つで前半・後半を並行起稿、統合と禁止数値の確認はこのセッション）</td><td>ユーザー指示（段階1）。新しいデータは取得せず既存資料だけで書いた。不明点は【要確認】として残した。</td></tr>
+<tr><td>チェック欄</td><td>本人・先生のチェック欄を追加。草稿のある10節はすべて「未」</td><td>ユーザー指示。草稿はチェック前で確定していないことを明示する。</td></tr>
+<tr><td>本文●の基準</td><td>【要確認】が残る節は◐</td><td>未解決の点を「完了」に混ぜない。</td></tr>
+<tr><td>表3-1</td><td>草稿で満員時の処理を私有車（全条件でK4）とデマンド交通（W系）に分け、行を追加</td><td>PAP v2・Registry v2に合わせた。§2の下書きより草稿を優先。</td></tr>
+</table>
+<h3>2026-12-19</h3>
+<table>
+<tr><th>変更</th><th>内容</th><th>判断と理由</th></tr>
+<tr><td>記述状況の表示</td><td>目次と§3に「設計」「本文」の状態（●完了・◐一部・○未着手）、章ごとのまとめと進み具合の棒を追加。付録A〜Dを4行に分けた</td><td>ユーザー指示。本文はまだどの節も書いていないため、本文だけでは差が見えない。設計と本文の2軸にして、次に書ける節が分かるようにした。</td></tr>
+</table>
+<h3>2026-12-18</h3>
+<table>
+<tr><th>変更</th><th>内容</th><th>判断と理由</th></tr>
+<tr><td>節ごとの小さなゴール</td><td>§3に追加</td><td>ユーザー指示。各節の完了条件、着手時期、先に必要なものを示す。</td></tr>
+<tr><td>第3章の順序</td><td>簡易実験 → 使用データ → 簡易実験の結果と設計要件 → 本実験の設計（3.1〜3.8）</td><td>ユーザー指示。「使用するデータ」は簡易実験と本実験の両方を1節にまとめ、どちらで使うかを列で示す。モデル化（旧3.2）は本実験の設計の先頭（3.4）に置き、共通部分を明記する。</td></tr>
+<tr><td>結論を当てはめる範囲</td><td>1.3・5.5・6.4に、対象地域（水理計算域）に限ると書いた</td><td>ユーザー判断：川の近くと遠くでデータの大幅な乖離が生じるため、常総市全域に広げない。広げても少し拡大させる程度。</td></tr>
+<tr><td>結論の向き</td><td>効果が小さい・悪化した結果も結論になり得ると§1・6.3に書いた</td><td>ユーザー指示。結果に合わせて問いや指標を変えない。</td></tr>
+<tr><td>運用方法の検討</td><td>5.3を新設（旧5.3・5.4は5.4・5.5へ）</td><td>ユーザー指示。試した運用の比較と、試していない運用の提案を分けて書く。</td></tr>
+</table>
+<h3>2026-12-17</h3>
+<table>
+<tr><th>論点</th><th>判断</th><th>理由</th></tr>
+<tr><td>柱②の名前</td><td>「渋滞の緩和」→「道路交通への影響」</td><td>PAP v2の予測（緩和は示せない見込み）と方向主張の禁止に合わせる。</td></tr>
+<tr><td>既存モデル（v1）の置き場所</td><td>第4章の先頭 → 第3章の予備実験</td><td>第4〜6章を2本柱への答えに絞れる。</td></tr>
+<tr><td>判定規則</td><td>5 seedの符号一致で「一貫」とする</td><td>結果を見てから規則を作る後付けを避ける。PAPは変えない。</td></tr>
+<tr><td>「最小化」</td><td>「低減」に変更</td><td>比較は10条件ほどで、最適化ではない。</td></tr>
+</table>
+
+<footer>
+  元ファイル：01_経過報告/発表資料/最終発表資料_2027/最終論文の設計と章構成.md（2026-12-20版）。内容が食い違う場合はMarkdownを正とする。資料番号は「最終論文の掲載内容と根拠資料.md」§6に対応。
+</footer>
+</div>
+</body>
+</html>
