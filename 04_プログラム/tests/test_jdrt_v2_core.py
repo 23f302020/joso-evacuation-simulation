@@ -654,6 +654,73 @@ class SupersededRecordTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'do not verify'):
             self.gate.superseded_reference('r001', {'cell_id': 'S0_seed1'})
 
+    def add_second_set(self):
+        """V2 amendment 2: a second superseded record set (r2), as after technical amendment 2."""
+        self.old2 = (self.root / 'old2/record.md', self.root / 'old2/ledger.jsonl')
+        self.old2[0].parent.mkdir(parents=True)
+        self.old2[0].write_bytes(b'# old2\n')
+        self.old2[1].write_bytes(b'')
+        self.series = replace(self.series, superseded_records=(self.old, self.old2))
+        self.gate = FakeController(self.series)
+
+    def supersede2(self, run_id, cell, implementation=None):
+        complete_run(self.series, run_id, cell, implementation=implementation or OLD_IMPLEMENTATION)
+        path = self.series.workspace / 'runs' / run_id / 'manifest.json'
+        row = dict(run_id=run_id, cell_id=cell['cell_id'], manifest_sha256=core.file_sha(path),
+                   implementation_sha256=implementation or OLD_IMPLEMENTATION, validation_status='PASS')
+        with self.old2[1].open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+        return path
+
+    def test_two_sets_reference_every_superseded_run_of_the_cell(self):
+        """V2 amendment 2: a cell superseded in both sets gives both references, never an error or a skip."""
+        self.add_second_set()
+        old = self.supersede('v001', self.series.cells[0])
+        newer = self.supersede2('w001', self.series.cells[0], implementation={'x.py': 'd' * 64})
+        self.supersede2('w002', self.series.cells[1])
+        complete_run(self.series, 'r001', self.series.cells[0])
+        self.assertEqual(self.gate.superseded_reference('r001', {'cell_id': 'S0_seed1'}), [
+            {'run_id': 'v001', 'folder': old.parent.relative_to(self.root).as_posix(),
+             'manifest_sha256': core.file_sha(old)},
+            {'run_id': 'w001', 'folder': newer.parent.relative_to(self.root).as_posix(),
+             'manifest_sha256': core.file_sha(newer)}])
+        # One match keeps the single form of amendment 1.
+        self.assertEqual(self.gate.superseded_reference('r002', {'cell_id': 'S1_seed1'})['run_id'], 'w002')
+        # A superseded run validated under its own ID (a precheck copy) never references itself.
+        self.assertEqual(self.gate.superseded_reference('w001', {'cell_id': 'S0_seed1'})['run_id'], 'v001')
+
+    def test_two_sets_status_and_unrecorded_invalid_run(self):
+        """V2 amendment 2: both sets count as superseded; an INVALID run in no ledger (like c024) stays a hold
+        until rejected, and reject is allowed for it but not for a superseded run."""
+        self.add_second_set()
+        self.supersede('v001', self.series.cells[0])
+        self.supersede2('w001', self.series.cells[0], implementation={'x.py': 'd' * 64})
+        self.supersede2('w002', self.series.cells[1])
+        complete_run(self.series, 'w024', self.series.cells[2], status='INVALID')
+        before = {p: p.read_bytes() for p in (*self.old, *self.old2)}
+        state = self.gate.status(with_ready=True)
+        self.assertEqual(state['superseded_runs'], ['v001', 'w001', 'w002'])
+        self.assertEqual(state['superseded_mismatch'], [])
+        self.assertEqual(state['unresolved_failures'], ['w024'])
+        self.assertEqual((state['recorded_cells'], state['next_cell']), (0, self.series.cells[0]))
+        self.assertEqual(self.gate.superseded_run_ids(), {'v001', 'w001', 'w002'})
+        with self.assertRaisesRegex(RuntimeError, 'preserved as evidence'):
+            self.gate.recover_run('w001', 'test', reject=True)
+        self.assertEqual(self.gate.recover_run('w024', 'native warning', reject=True)['status'], 'INVALID_PRESERVED')
+        state = self.gate.status(with_ready=True)
+        self.assertEqual(state['unresolved_failures'], [])
+        self.assertTrue(state['core_start_available'])
+        self.assertEqual(before, {p: p.read_bytes() for p in (*self.old, *self.old2)})
+
+    def test_two_sets_same_run_in_both_is_a_hold(self):
+        """V2 amendment 2: a run ID named by both superseded ledgers is a mismatch, not silently merged."""
+        self.add_second_set()
+        self.supersede('v001', self.series.cells[0])
+        self.old2[1].write_bytes(self.old[1].read_bytes())
+        self.assertEqual(self.gate.status()['superseded_mismatch'], ['v001'])
+        with self.assertRaisesRegex(RuntimeError, 'do not verify'):
+            self.gate.superseded_reference('r001', {'cell_id': 'S0_seed1'})
+
     def test_series_view_refuses_a_superseded_path_equal_to_a_current_record_file(self):
         cfg = {'protocol': 'pv2', 'registration_id': 'pv2', 'workspace': 'exp/view', 'run_id_digits': 3,
                'record_files': ['rec/a.md', 'rec/a.jsonl'],

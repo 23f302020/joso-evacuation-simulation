@@ -161,6 +161,28 @@ class SupersededComparisonTests(unittest.TestCase):
         self.assertIs(self.compare()[0]['superseded_comparison'], False)
         self.assertIs(self.compare({'run_id': 'v001'})[0]['superseded_comparison'], False)
 
+    def add_second_old(self, name='w001', tables=None):
+        """V2 amendment 2: a second superseded run of the same cell (r2 set)."""
+        second = self.root / 'runs' / name
+        for table in RESULTS:
+            (second / table).parent.mkdir(parents=True, exist_ok=True)
+            (second / table).write_bytes((tables or {}).get(table, table.encode()))
+        parent = json.loads((self.old / 'manifest.json').read_text(encoding='utf-8'))
+        write(second / 'manifest.json', dict(parent, run_id=name,
+                                             output_sha256={n: sha(second / n) for n in RESULTS}))
+        return {'run_id': name, 'folder': 'runs/' + name, 'manifest_sha256': sha(second / 'manifest.json')}
+
+    def test_several_references_all_must_match(self):
+        """V2 amendment 2: every superseded run of the cell is compared; one differing run fails the check."""
+        checks, report = self.compare([self.reference, self.add_second_old()])
+        self.assertIs(checks['superseded_comparison'], True)
+        self.assertEqual([c['run_id'] for c in report['superseded_comparison']], ['v001', 'w001'])
+        bad = self.add_second_old('w002', {RESULTS[1]: b'other'})
+        checks, report = self.compare([self.reference, bad])
+        self.assertIs(checks['superseded_comparison'], False)
+        self.assertEqual([c['ok'] for c in report['superseded_comparison']], [True, False])
+        self.assertIs(self.compare([])[0]['superseded_comparison'], False)
+
     def test_no_reference_adds_no_check(self):
         checks, report = self.compare(None)
         self.assertEqual((checks, report), ({}, {}))

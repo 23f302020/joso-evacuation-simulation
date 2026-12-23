@@ -409,7 +409,15 @@ def apply_superseded_comparison(checks, report, folder, manifest, context, root=
     """Adds checks['superseded_comparison'] only when the gateway named a superseded run of the cell."""
     if context.get('superseded_reference') is None:
         return
-    comparison = superseded_comparison(folder, manifest, context['superseded_reference'], root)
+    reference = context['superseded_reference']
+    if isinstance(reference, list):
+        # V2 amendment 2: several superseded runs of the cell (one per superseded record set); every one must
+        # be reproduced. An empty list is a gateway error, so it fails instead of passing vacuously.
+        comparisons = [superseded_comparison(folder, manifest, item, root) for item in reference]
+        checks['superseded_comparison'] = bool(comparisons) and all(c['ok'] for c in comparisons)
+        report['superseded_comparison'] = comparisons
+        return
+    comparison = superseded_comparison(folder, manifest, reference, root)
     checks['superseded_comparison'] = comparison['ok']
     report['superseded_comparison'] = comparison
 

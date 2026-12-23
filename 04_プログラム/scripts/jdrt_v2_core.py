@@ -611,15 +611,16 @@ class CoreController:
         found, problems = self.superseded({row['run_id'] for row in _ledger_rows(self.series.record_files[1])})
         if problems:
             raise RuntimeError('Superseded records do not verify: ' + json.dumps(problems, ensure_ascii=False))
-        matches = [(rid, path) for rid, (path, m, _) in found.items()
-                   if rid != run_id and m.get('cell_id') == manifest.get('cell_id')]
-        if len(matches) > 1:
-            raise RuntimeError('More than one superseded run of cell ' + str(manifest.get('cell_id')))
+        matches = sorted((rid, path) for rid, (path, m, _) in found.items()
+                         if rid != run_id and m.get('cell_id') == manifest.get('cell_id'))
         if not matches:
             return None
-        rid, path = matches[0]
-        return {'run_id': rid, 'folder': path.parent.relative_to(self.root).as_posix(),
-                'manifest_sha256': file_sha(path)}
+        references = [{'run_id': rid, 'folder': path.parent.relative_to(self.root).as_posix(),
+                       'manifest_sha256': file_sha(path)} for rid, path in matches]
+        # V2 amendment 2 (2026-12-23, JD-20261223-v2-amendment2-go): with two superseded record sets a cell can
+        # have one superseded run in each. The rerun must reproduce every one of them (all compared, none
+        # skipped). One match keeps the single-reference form, so reports of one-set reruns are unchanged.
+        return references[0] if len(references) == 1 else references
 
     # --- state ---------------------------------------------------------------------------------------
     def core_records(self):
