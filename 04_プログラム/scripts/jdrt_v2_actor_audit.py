@@ -152,7 +152,7 @@ def audit_actor_stream(folder, manifest, cfg, events):
             fail('actor_phase_unique_membership', [now, actor, 'duplicate/phase'])
         frame_actors.add(actor)
         members = json.loads(row['members'])
-        if len(set(members)) != len(members) or frame_members.intersection(members) or set(members) - people.keys():
+        if len(set(members)) != len(members) or frame_members.intersection(members) or set(members).difference(people):  # V2 amendment 2: same result; avoids scanning all people per row
             fail('actor_phase_unique_membership', [now, actor, 'overlapping/unknown_members'])
         frame_members.update(members)
         if actor not in starts or now < starts[actor] + manifest['step_sec'] or now > ends.get(actor, manifest['end_sec']):

@@ -13,6 +13,7 @@ from scripts.jdrt_corrected_dynamic_inputs import read_json, verify_shas
 from scripts.jdrt_realtime_choice_inputs import read_csv, sha
 from scripts.jdrt_realtime_choice_validate import (
     NATIVE_BRAKING_PATTERN, native_braking_receipt, native_braking_settings,
+    parked_current_closure_abort, native_walking_version_supported, walk_replacement_contract,  # V2 amendment 2
 )
 from scripts.jdrt_choice_toolchain import MANIFEST_ENV
 from scripts.jdrt_v2_actor_audit import audit_actor_stream
@@ -700,10 +701,13 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
                                           and transition_count == census_state['counts']['transition_rows'])
     parked_at_depot = defaultdict(set)
     actor_invalid = False
+    walk_targets, walk_rows = walk_reroute_targets(events), {}  # V2 amendment 2
     for row in read_gzip_rows(folder / 'actor_observations.csv.gz'):
         actor, kind = row['actor_id'], row['kind']
         if float(row['time_sec']) in braking_targets.get(actor, ()):
             braking_frames[actor].append(dict(row))
+        if (actor, float(row['time_sec'])) in walk_targets:  # V2 amendment 2: same-time actor row
+            walk_rows[actor, float(row['time_sec'])] = dict(row)
         actor_invalid |= (actor not in people if kind == 'walk'
                           else actor not in vehicles or vehicles[actor]['kind'] != kind)
         if (kind == 'drt' and row['road_id'] == source['depot_edge'] and row['observation_kind'] == 'parked'
@@ -720,9 +724,18 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
     # if every line is an emergency-braking warning that v1's receipt classifies (DIAGNOSTIC_MATCH).
     braking_settings = (native_braking_settings(manifest) if re.search(NATIVE_BRAKING_PATTERN, native_text)
                         else None)
+    # V2 amendment 2 (案B): v1's gate "movement audit PASS" becomes actor_stream PASS + native getter version.
+    walk_expected = {}
+    if checks['actor_stream'] and walk_targets and native_walking_version_supported(manifest):
+        edge_lengths = {edge.attrib['id']: float(edge.find('lane').attrib['length'])  # v1 line 1307
+                        for edge in ET.parse(inputs / 'bounded.net.xml').getroot().findall('edge')}
+        walk_expected = walk_constructor_expectations(events, walk_rows, edge_lengths)
     classified, unclassified = classify_native_log(
         native_text, braking_frames, step, braking_settings,
-        checks['known_actor_observations'] and checks['actor_stream'])
+        checks['known_actor_observations'] and checks['actor_stream'],
+        stop_evidence=stop_warning_evidence(events, actor_report['removal_observations']),  # V2 amendment 2
+        walk_expected=walk_expected)  # V2 amendment 2
+    checks['walk_constructor_warning_multiset'] = walk_constructor_multiset(native_text, walk_expected)  # V2 amendment 2
     report['native_log'] = dict(classified=classified, unclassified=unclassified,
                                 braking_settings_bound=braking_settings is not None)
     checks['native_and_subscription_gates'] = (not unclassified
@@ -883,19 +896,158 @@ def braking_frame_times(text, step_sec):
     return targets
 
 
-def classify_native_log(text, frames_by_actor, step_sec, settings, actor_audit_passed):
+SKIP_STOP_PATTERN = r"Warning: Vehicle '([^']+)' skips stop on lane '([^']+)' time=([0-9]+(?:\.[0-9]+)?)\."
+ABORT_STOP_PATTERN = r"Warning: Vehicle '([^']+)' aborts stop\."
+STOP_REMOVAL_REASONS = ('initial_or_current_closed', 'route_cut', 'stranded_drt')
+
+
+def stop_warning_evidence(events, removal_observations):
+    """V2 amendment 2: v1 `audit_native_logs` inputs of its skip/abort branch, from v2 records.
+
+    v1 reads the native closure time from hazard.csv; v2's executor closes by hazard.csv merged with
+    the setting's administrative closures and logs each as closure_applied with that scheduled time,
+    so the v2 closure time is read from those events (as the transition check above does).
+    """
+    return {  # V2 amendment 2: same contents as v1's local variables
+        'closure_sec': {(e['edge_id'], e['mode']): float(e['scheduled_sec'])
+                        for e in events if e['event'] == 'closure_applied'},
+        'removed': {e['actor_id']: e for e in events if e['event'] == 'actor_removed' and e['mode'] == 'passenger'},
+        'removal_counts': Counter(e['actor_id'] for e in events if e['event'] == 'actor_removed'),
+        'closure_receipts': {(e['edge_id'], e['time_sec']) for e in events
+                             if e['event'] == 'closure_applied' and e['mode'] == 'passenger'},
+        'receipts': removal_observations}
+
+
+def classify_stop_warning(line, evidence, used, step_sec):
+    """V2 amendment 2: v1's skip/abort-stop branch of `audit_native_logs`, conditions unchanged."""
+    skip = re.fullmatch(SKIP_STOP_PATTERN, line)
+    abort = re.fullmatch(ABORT_STOP_PATTERN, line)
+    actor = skip[1] if skip else abort[1] if abort else None
+    if actor is None or evidence is None:
+        return None
+    event, raw = evidence['removed'].get(actor), evidence['receipts'].get(actor)
+    if event is None or raw is None or actor in used:
+        return None
+    at = event['time_sec']
+    edge = skip[2].rsplit('_', 1)[0] if skip else raw['road_id'] or raw['reentry_source_edge']
+    native = evidence['closure_sec'].get((edge, 'passenger'), math.inf)
+    valid = (float(raw['time_sec']) == at and max(0, native - step_sec) <= at
+             and event['reason'] in STOP_REMOVAL_REASONS)
+    parked_abort = False
+    if skip:
+        valid &= float(skip[3]) == at
+    elif raw['status'] not in ('boarding', 'alighting'):
+        parked_abort = parked_current_closure_abort(event, raw, evidence['removal_counts'][actor], native,
+                                                    evidence['closure_receipts'])
+        valid &= parked_abort
+    if not valid:
+        return None
+    used.add(actor)
+    entry = {'raw': line, 'actor': actor, 'closure_native_sec': native,
+             'removal_control_sec': event['time_sec'], 'evidence': raw}
+    if parked_abort:
+        entry['classification'] = 'parked_stop_current_closure_abort'
+    return entry
+
+
+WALK_CONSTRUCTOR_PATTERN = (r"Warning: Invalid departPos ([0-9]+\.[0-9]{2}) given for person '([^']+)' "
+                            r"walking from edge '([^']+)'. Using edge end instead\.")  # V2 amendment 2: v1's
+
+
+def walk_reroute_targets(events):
+    """V2 amendment 2: (person, time) of each walking reroute plan, to keep its actor row."""
+    return {(e['person_id'], e['time_sec']) for e in events if e['event'] == 'walk_plan' and e['stage'] == 'reroute'}
+
+
+def walk_constructor_expectations(events, rows_at, edge_lengths):
+    """V2 amendment 2 (案B): v1 `audit_movement_events` lines 1540-1547 on v2 records.
+
+    As in v1, the person's old route is the route of its last walk_departure or walk_reroute event
+    (v1 lines 1553-1562; walk_plan precedes walk_reroute at the same time), the actor row is the
+    observation of the same time, and a receipt predicts a warning only if v1's
+    `walk_replacement_contract` holds and its before.stage_arrival_pos_m exceeds the first-lane length
+    of route[0] in bounded.net.xml. A missing row, route or edge, or a false contract predicts nothing.
+    """
+    routes, expected = {}, defaultdict(list)
+    for e in events:
+        if e['event'] in ('walk_departure', 'walk_reroute'):
+            routes[e['person_id']] = e['route']
+        elif e['event'] == 'walk_plan' and e['stage'] == 'reroute':
+            pid, now = e['person_id'], e['time_sec']
+            row, old_route = rows_at.get((pid, now)), routes.get(pid)
+            if row is None or old_route is None or not e.get('route') or e['route'][0] not in edge_lengths:
+                continue
+            try:
+                if not walk_replacement_contract(e, row, old_route):
+                    continue
+                for receipt in e['replacement_receipts']:
+                    value = receipt['before']['stage_arrival_pos_m']
+                    if value > edge_lengths[e['route'][0]]:
+                        key = pid, e['route'][0], format(value, '.2f')
+                        expected[key].append({'actor': pid, 'edge': e['route'][0], 'constructor_depart_pos_m': value,
+                                              'time_sec': now, 'evidence': receipt})
+            except (KeyError, TypeError, ValueError, IndexError):
+                continue
+    return dict(expected)
+
+
+def walk_constructor_multiset(text, expected):
+    """V2 amendment 2: v1 check walk_constructor_warning_multiset (observed lines == predictions)."""
+    observed = Counter()
+    for line in text.splitlines():
+        match = re.fullmatch(WALK_CONSTRUCTOR_PATTERN, line)
+        if match:
+            observed[match[2], match[3], match[1]] += 1
+    return observed == Counter({k: len(v) for k, v in (expected or {}).items()})
+
+
+def classify_walk_warning(line, expected, observed_count):
+    """V2 amendment 2: v1's walking-stage constructor branch of `audit_native_logs`, unchanged."""
+    walk = re.fullmatch(WALK_CONSTRUCTOR_PATTERN, line)
+    if walk is None:
+        return None
+    key = walk[2], walk[3], walk[1]
+    proof = (expected or {}).get(key, [])
+    if (len(proof) == observed_count[key] == 2
+            and len({p['time_sec'] for p in proof}) == 1
+            and [p['evidence']['purpose'] for p in proof] == ['old_remaining', 'new_route']):
+        return {'raw': line, 'classification': 'native_walking_stage_constructor', 'evidence': proof}
+    return None
+
+
+def classify_native_log(text, frames_by_actor, step_sec, settings, actor_audit_passed, stop_evidence=None,
+                        walk_expected=None):
     """v1 rule (`audit_native_logs` braking branch): classify a warning only with v1's receipt.
 
     Conditions kept from v1: the line occurs once, the actor audit passed, the supported native
     settings are bound, and three consecutive frames of the actor give DIAGNOSTIC_MATCH within the
     observed emergency limit. Any other line (errors, other warnings) stays unclassified.
+    V2 amendment 2: with `stop_evidence`, a skip/abort-stop warning is classified by v1's
+    removal/closure branch (`classify_stop_warning`); without it, it stays unclassified as before.
     """
     counts = Counter(text.splitlines())
     classified, unclassified = [], []
+    used = set()  # V2 amendment 2: v1 classifies at most one stop warning per removed actor
+    observed_walk = Counter()  # V2 amendment 2: v1's per-key count of walking constructor lines
+    for line in text.splitlines():
+        walk = re.fullmatch(WALK_CONSTRUCTOR_PATTERN, line)
+        if walk:
+            observed_walk[walk[2], walk[3], walk[1]] += 1
     for line in text.splitlines():
         match = re.fullmatch(NATIVE_BRAKING_PATTERN, line)
         if match is None:
-            unclassified.append(line)
+            if re.fullmatch(WALK_CONSTRUCTOR_PATTERN, line):  # V2 amendment 2: v1 order, braking then walk
+                walk = classify_walk_warning(line, walk_expected, observed_walk)
+                if walk is None:
+                    unclassified.append(line)
+                else:
+                    classified.append(walk)
+                continue
+            stop = classify_stop_warning(line, stop_evidence, used, step_sec)  # V2 amendment 2
+            if stop is None:
+                unclassified.append(line)
+            else:
+                classified.append(stop)
             continue
         at = float(match[6])
         frames = sorted((r for r in frames_by_actor.get(match[1], [])
