@@ -18,7 +18,7 @@ import sys
 import time
 
 from v2_series import (CORE_CONFIG, EVIDENCE, GATEWAY, HOLDS, READBACK_STATUS, READBACK_SUFFIX,
-                       bound_files, gateway_arguments, view)
+                       bound_files, gateway_arguments, shared_bytes, view)
 
 ROOT = Path(__file__).resolve().parents[4]
 BASE = '.agents/skills/joso-jdrt-runner/scripts/'
@@ -37,11 +37,11 @@ class ObserverGap(RuntimeError):
 
 
 def read(path):
-    return json.loads(path.read_text(encoding='utf-8-sig'))
+    return json.loads(shared_bytes(path).decode('utf-8-sig'))
 
 
 def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
+    return sha256(shared_bytes(path)).hexdigest()
 
 
 def require_idle(status, count, cell):
@@ -256,11 +256,14 @@ class Sequence:
             return True
         path = self.workspace / 'runs' / run_id / 'manifest.json'
         target = state['targets'].get(str(path))
-        if target is not None and target.get('read_failures') and target.get('state_sha256') != digest(path):
+        # V2: hash and judge the same bytes; the run may replace its manifest between two reads.
+        data = shared_bytes(path)
+        current_sha = sha256(data).hexdigest()
+        if target is not None and target.get('read_failures') and target.get('state_sha256') != current_sha:
             raise ObserverGap('Independent observer cannot currently read the target')
-        if target is None or target.get('state_sha256') != digest(path):
+        if target is None or target.get('state_sha256') != current_sha:
             return False
-        manifest = read(path)
+        manifest = json.loads(data.decode('utf-8-sig'))
         require_target(target, run_id, manifest, str(path), self.cfg)
         if manifest['status'] == 'RUNNING':
             process = target.get('process', {})

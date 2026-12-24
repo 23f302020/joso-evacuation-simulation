@@ -12,12 +12,15 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
-from v2_series import GATEWAY, gateway_arguments, view
+from v2_series import GATEWAY, gateway_arguments, shared_bytes, view
 
 ROOT = Path(__file__).resolve().parents[4]
 ZERO_COUNTS = ('teleports', 'collisions', 'closed_entry_rows', 'ambiguous_transitions',
                'missing_vehicle_subscriptions', 'missing_person_subscriptions')
+CHECK_ATTEMPTS = 3  # V2: sparse on purpose; dense reads can make the run's own atomic replace fail
+CHECK_RETRY_SEC = 5
 
 
 def file_sha(path):
@@ -65,6 +68,23 @@ def anomaly_flags(check, integrity, population, native_errors, exit_code):
     return flags
 
 
+def gateway_check(command, destination, cwd=ROOT, sleep=time.sleep):
+    """V2: run the read-only check; repeat it only when its read met the run's file replace (PermissionError).
+
+    Every attempt keeps its own logs. Returns (exit code, stdout path, refused reads)."""
+    for attempt in range(1, CHECK_ATTEMPTS + 1):
+        label = '.check' if attempt == 1 else f'.check.retry{attempt - 1}'
+        out, err = (destination.with_suffix(f'{label}.{name}.log') for name in ('stdout', 'stderr'))
+        with out.open('xb') as so, err.open('xb') as se:
+            code = subprocess.run(command, cwd=cwd, stdout=so, stderr=se).returncode
+        last = (err.read_text(encoding='utf-8', errors='replace').strip().splitlines() or [''])[-1]
+        if code == 0 or out.stat().st_size or not last.startswith('PermissionError:'):
+            return code, out, attempt - 1
+        if attempt < CHECK_ATTEMPTS:
+            sleep(CHECK_RETRY_SEC)
+    return code, out, attempt
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run-id', required=True)
@@ -76,7 +96,7 @@ def main():
     cfg = view(ROOT, args.series, args.plan_id)
     workspace = ROOT / cfg['workspace']
     folder = workspace / 'runs' / args.run_id
-    m = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+    m = json.loads(shared_bytes(folder / 'manifest.json').decode('utf-8'))
     if m['protocol'] != cfg['protocol'] or m['purpose'] != cfg['purpose'] or m['run_id'] != args.run_id:
         raise ValueError('Not a run of this series')
     now = datetime.now(timezone(timedelta(hours=9)))
@@ -86,9 +106,8 @@ def main():
     destination = out / ('監視_' + args.run_id + '_' + label + '.json')
     command = [sys.executable, '-X', 'utf8', str(ROOT / GATEWAY),
                *gateway_arguments(args.series, args.plan_id, 'check', '--run-id', args.run_id)]
-    with destination.with_suffix('.check.stdout.log').open('xb') as so, destination.with_suffix('.check.stderr.log').open('xb') as se:
-        executed = subprocess.run(command, cwd=ROOT, stdout=so, stderr=se)
-    check = json.loads(destination.with_suffix('.check.stdout.log').read_text(encoding='utf-8-sig'))
+    exit_code, check_log, refused_reads = gateway_check(command, destination)
+    check = json.loads(check_log.read_text(encoding='utf-8-sig'))
     inputs = ROOT / m['input_directory']
     # V2: the run's own realized population (written before the simulation starts).
     realized = folder / 'common_realization.csv'
@@ -102,13 +121,14 @@ def main():
         integrity.update(ready_integrity(folder, workspace, m))
     native = folder / 'sumo_errors.log'
     native_errors = sum(line.lstrip().startswith('Error:') for line in native.read_text(encoding='utf-8', errors='replace').splitlines()) if native.exists() else 0
-    flags = anomaly_flags(check, integrity, population, native_errors, executed.returncode)
+    flags = anomaly_flags(check, integrity, population, native_errors, exit_code)
     point = check.get('progress')
     value = {'at_jst': now.isoformat(), 'action': 'detailed_same_run_monitor', 'series': args.series,
              'plan_id': args.plan_id, 'run_id': args.run_id,
              'cell_id': m['cell_id'], 'pid': m['pid'], 'gateway_check': check,
+             'gateway_check_refused_reads': refused_reads,
              'population_rows': population, 'integrity': integrity, 'anomaly_flags': flags,
-             'manifest_sha256_at_observation': file_sha(folder / 'manifest.json'),
+             'manifest_sha256_at_observation': sha256(shared_bytes(folder / 'manifest.json')).hexdigest(),
              'current_run_bytes': sum(p.stat().st_size for p in folder.rglob('*') if p.is_file()),
              'free_bytes': shutil.disk_usage(ROOT).free, 'native_error_lines': native_errors,
              'native_log_bytes': native.stat().st_size if native.exists() else None,

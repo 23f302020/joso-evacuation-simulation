@@ -1,8 +1,12 @@
 """v2 copies of the core sequence, finish, readback and monitor: artificial files only, no CLI process."""
+import contextlib
+from datetime import datetime, timezone
 import copy
+import io
 import json
 from hashlib import sha256
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -98,6 +102,116 @@ class MonitorTests(unittest.TestCase):
                      'input_or_implementation_or_READY_SHA_mismatch', 'native_SUMO_Error_lines',
                      'gateway_check_command_failure'):
             self.assertIn(flag, flags)
+
+
+class SharedReadTests(unittest.TestCase):
+    """2026-12-24 stop: a read that met the writer's replace (Windows Errno 13) ended the parent loop."""
+
+    CHILD = ("import pathlib,sys; p=pathlib.Path(sys.argv[1]); n=int(p.read_text()) if p.exists() else 0; "
+             "p.write_text(str(n+1)); fails,kind,out=int(sys.argv[2]),sys.argv[3],sys.argv[4]; "
+             "print(out, end='') if n >= fails or out == 'partial' else None; "
+             "sys.exit(0) if n >= fails else (_ for _ in ()).throw(getattr(__builtins__, kind)(13, 'artificial'))")
+
+    def gateway(self, folder, fails, kind='PermissionError', out='{}'):
+        waits = []
+        command = [sys.executable, '-c', self.CHILD, str(Path(folder) / 'calls'), str(fails), kind, out]
+        result = monitor.gateway_check(command, Path(folder) / 'report.json', cwd=folder, sleep=waits.append)
+        return result, waits, int((Path(folder) / 'calls').read_text())
+
+    def test_monitor_repeats_only_a_refused_read_and_keeps_every_log(self):
+        with tempfile.TemporaryDirectory() as name:
+            (code, stdout, refused), waits, calls = self.gateway(name, 2)
+            self.assertEqual((code, refused, calls, len(waits)), (0, 2, 3, 2))
+            self.assertEqual(json.loads(stdout.read_text(encoding='utf-8')), {})
+            self.assertEqual(len(list(Path(name).glob('*.stderr.log'))), 3)
+
+    def test_monitor_still_fails_when_every_read_is_refused(self):
+        with tempfile.TemporaryDirectory() as name:
+            (code, stdout, refused), waits, calls = self.gateway(name, 99)
+            self.assertNotEqual(code, 0)
+            self.assertEqual((refused, calls, stdout.read_bytes()), (3, 3, b''))
+
+    def test_monitor_never_repeats_another_failure(self):
+        for kind, out in (('ValueError', '{}'), ('PermissionError', 'partial')):
+            with self.subTest(kind=kind, out=out), tempfile.TemporaryDirectory() as name:
+                (code, _, refused), waits, calls = self.gateway(name, 99, kind, out)
+                self.assertNotEqual(code, 0)
+                self.assertEqual((refused, calls, waits), (0, 1, []))
+
+    def test_sequence_reads_retry_a_refusal_then_give_up(self):
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'state.json'
+            write(path, {'n': 1})
+            data, refusal = path.read_bytes(), PermissionError(13, 'artificial')
+            for call, expected in ((sequence.read, {'n': 1}), (sequence.digest, digest(path))):
+                with patch.object(sequence.time, 'sleep') as sleep:
+                    with patch.object(Path, 'read_bytes', side_effect=[refusal, refusal, data]):
+                        self.assertEqual(call(path), expected)
+                    self.assertEqual(sleep.call_count, 2)
+                    with patch.object(Path, 'read_bytes', side_effect=[refusal] * 3):
+                        self.assertRaises(PermissionError, call, path)
+                    with patch.object(Path, 'read_bytes', side_effect=FileNotFoundError()) as once:
+                        self.assertRaises(FileNotFoundError, call, path)
+                        self.assertEqual(once.call_count, 1)
+
+    def test_monitor_survives_a_refused_manifest_read(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            path = root / 'ws/runs/a001/manifest.json'
+            write(root / 'inputs/manifest.json', {})
+            write(root / 'ws/driver_logs/a001.stderr.log', '')
+            write(path, {'protocol': 'art_v2', 'purpose': 'core', 'run_id': 'a001', 'cell_id': 'S0', 'pid': 5,
+                         'input_directory': 'inputs', 'implementation_sha256': {},
+                         'input_manifest_sha256': digest(root / 'inputs/manifest.json')})
+            write(root / 'check.log', {'status': 'RUNNING', 'pid_alive': True})
+            cfg = {'workspace': 'ws', 'protocol': 'art_v2', 'purpose': 'core', 'research': False}
+            for refused_call in (1, 2):  # the first read, then the closing SHA
+                real, calls = Path.open, []
+
+                def refusing(target, *args, **kwargs):
+                    if target == path:
+                        calls.append(1)
+                        if len(calls) == refused_call:
+                            raise PermissionError(13, 'artificial')
+                    return real(target, *args, **kwargs)
+                with self.subTest(refused_call=refused_call), patch.object(monitor, 'ROOT', root), \
+                        patch.object(monitor, 'view', return_value=cfg), \
+                        patch.object(monitor, 'gateway_check', return_value=(0, root / 'check.log', 0)), \
+                        patch.object(sys, 'argv', ['m', '--run-id', 'a001', '--series', 'v2']), \
+                        patch.object(monitor.time, 'sleep') as sleep, patch.object(Path, 'open', refusing), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(monitor.main(), 0)
+                    self.assertEqual(sleep.call_count, 1)
+
+    def test_observer_judges_the_same_manifest_bytes_it_hashed(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            path = root / 'runs/a001/manifest.json'
+            running = {'pid': 5, 'status': 'RUNNING'}
+            write(path, running)
+            process = {'state': 'alive', 'pid': 5, 'created': 1}
+            target = {'target_id': 'a001', 'pid': 5, 'protocol': 'art_v2', 'purpose': 'core', 'flags': [],
+                      'status': 'RUNNING', 'source': str(path), 'state_sha256': digest(path), 'process': process,
+                      'command_verified_binding': {'kind': 'direct', 'command_target_id': 'a001'},
+                      'observed_at_utc': datetime.now(timezone.utc).isoformat()}
+            write(root / 'state.json', {'monitor_source_sha256': 'w', 'monitor_identity': 'i',
+                                        'targets': {str(path): target}})
+            owner = sequence.Sequence.__new__(sequence.Sequence)
+            owner.workspace, owner.cfg, owner.pins = root, artificial_cfg(), {sequence.WATCH: 'w'}
+            owner.state = {'observer_identity': 'i', 'active': {}}
+            owner.command = lambda *a, **k: {'runtime': name, 'monitor_process': 'i'}
+            owner.save = lambda: None
+            real = Path.read_bytes
+
+            def completed_right_after_the_read(target_path):
+                data = real(target_path)
+                if target_path == path:
+                    write(path, dict(running, status='COMPLETED'))
+                return data
+            with patch.object(sequence, 'require_observer'), \
+                    patch.object(Path, 'read_bytes', completed_right_after_the_read):
+                self.assertTrue(owner.observer('a001'))
+                self.assertFalse(owner.observer('a001'))  # the replaced manifest: polled again, no stop
 
 
 class ReadyIntegrityTests(unittest.TestCase):

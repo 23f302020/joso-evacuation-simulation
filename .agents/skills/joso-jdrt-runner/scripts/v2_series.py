@@ -5,6 +5,7 @@
 """
 import importlib.util
 from pathlib import Path
+import time
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -14,7 +15,20 @@ GATEWAY = '04_プログラム/scripts/jdrt_v2_cli.py'
 READBACK_STATUS = 'RECORD2_PRIMARY_READBACK_PASS'
 READBACK_SUFFIX = '_record2_readback.json'
 EVIDENCE = 'core_sequence_evidence'
+READ_ATTEMPTS = 3
+READ_RETRY_SEC = 5
 _core = None
+
+
+def shared_bytes(path):
+    """V2: Windows refuses a read that meets another process's atomic replace; wait, then stop as before."""
+    for attempt in range(1, READ_ATTEMPTS + 1):
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if attempt == READ_ATTEMPTS:
+                raise
+            time.sleep(READ_RETRY_SEC)
 
 
 def gateway_module():
