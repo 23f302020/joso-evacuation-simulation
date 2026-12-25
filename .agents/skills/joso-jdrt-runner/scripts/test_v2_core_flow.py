@@ -368,5 +368,75 @@ class FinishAndReadbackTests(unittest.TestCase):
                          ['core', '--series', 'rehearsal', '--plan-id', 'p1', 'validate', '--run-id', 'a001'])
 
 
+
+class RevalidationReadbackTests(unittest.TestCase):
+    """V2 amendment 3: `core revalidate --record` -> readback -> the proof the sequence and parent accept."""
+
+    def setUp(self):
+        program = str(v2_series.ROOT / '04_プログラム')
+        if program not in sys.path:
+            sys.path.insert(0, program)
+        from tests import test_jdrt_v2_core as gateway_tests
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        series = gateway_tests.revalidation_workspace(self.root)
+        sources = {}
+        for name in gateway_tests.NEW_SOURCES:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(name, encoding='utf-8')
+            sources[name] = digest(self.root / name)
+        gate = gateway_tests.RevalidationController(series)
+        gate.current = sources
+        for path in series.workspace.glob('runs/*/manifest.json'):
+            manifest = json.loads(path.read_text(encoding='utf-8'))
+            manifest['implementation_sha256'] = {**sources, gateway_tests.VALIDATOR: 'a' * 64}
+            write(path, manifest)
+        ledger = series.revalidation['record_files'][1]
+        rows = [json.loads(line) for line in ledger.read_text(encoding='utf-8').splitlines()]
+        for row in rows:
+            row['manifest_sha256'] = digest(series.workspace / 'runs' / row['run_id'] / 'manifest.json')
+            proof = self.root / row['validation_report']
+            write(proof, dict(json.loads(proof.read_text(encoding='utf-8')), manifest_sha256=row['manifest_sha256']))
+            row['validation_report_sha256'] = digest(proof)
+        ledger.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+        self.series, self.gate = series, gate
+
+    def test_the_proof_is_accepted_for_the_next_cell(self):
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual(result['status'], 'RECORDED')
+        proof = readback.audit_revalidation(self.root, self.root / result['summary'])
+        cfg = v2_series.view(self.root, 'v2')
+        rows = [json.loads(line) for line in self.series.record_files[1].read_text(encoding='utf-8').splitlines()]
+        sequence.require_readback(proof, cfg, 3, rows)
+        self.assertEqual((proof['run_id'], proof['next_cell']), ('c003', cfg['cells'][3]))
+
+    def test_the_proof_holds_after_an_interrupted_recording(self):
+        self.gate.record('c001')
+        self.gate.validate('c001')  # a newer report than the recorded one
+        ready = self.series.workspace / 'preflight_ready.json'
+        write(ready, dict(json.loads(ready.read_text(encoding='utf-8')), note='issued again'))
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual((result['status'], result['validated_now']), ('RECORDED', 2))
+        self.assertEqual(readback.audit_revalidation(self.root, self.root / result['summary'])['recorded_cells'], 3)
+
+    def test_unrecorded_or_changed_evidence_is_refused(self):
+        summary = self.root / self.gate.revalidate(2)['summary']
+        with self.assertRaisesRegex(RuntimeError, 'not completely recorded'):
+            readback.audit_revalidation(self.root, summary)
+        summary = self.root / self.gate.revalidate(2, record=True)['summary']
+        for path in (self.series.record_files[0], self.series.revalidation['record_files'][0],
+                     self.series.workspace / 'runs/c001/manifest.json', self.series.workspace / 'preflight_ready.json',
+                     next(iter(sorted((self.root / '04_プログラム/scripts').glob('*validate.py'))))):
+            with self.subTest(path.name):
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b'READY', b'OTHER') if path.name == 'preflight_ready.json'
+                                 else original + b' ')
+                with self.assertRaises(RuntimeError):
+                    readback.audit_revalidation(self.root, summary)
+                path.write_bytes(original)
+        readback.audit_revalidation(self.root, summary)
+
+
 if __name__ == '__main__':
     unittest.main()

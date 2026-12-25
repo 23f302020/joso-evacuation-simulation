@@ -422,6 +422,19 @@ def apply_superseded_comparison(checks, report, folder, manifest, context, root=
     report['superseded_comparison'] = comparison
 
 
+def ready_and_registration_current(context, archived, manifest):
+    """The copies made at start must be the READY receipt and registration that hold now. For a stored run
+    validated again (technical amendment 3) they must be the registered ones it was started under, and the
+    current READY must still hold for the validator."""
+    started_under = context['revalidated_run'] if context.get('revalidated_run') is not None else context
+    return (context.get('ready_verified') is True
+            and None not in (started_under.get('ready_sha256'), started_under.get('formal_registration_sha256'))
+            and archived['preflight_ready.json'] == manifest.get('preflight_ready_sha256')
+            == started_under['ready_sha256']
+            and archived['formal_registration.json'] == manifest.get('formal_registration_sha256')
+            == started_under['formal_registration_sha256'])
+
+
 def compare_figure40(binding, run_id):
     """Passages and space-mean speed per Figure 40 section, from the per-step actor frames.
 
@@ -563,7 +576,11 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
         if name not in binding.implementation or not path.resolve().is_relative_to(folder) or sha(path) != digest:
             raise ValueError('Implementation archive mismatch')
     setting = cfg['v2']['settings'][manifest['setting']]
-    checks = dict(current_implementation=manifest['implementation_sha256'] == binding.implementation,
+    # Technical amendment 3: the gateway names a stored run whose sources differ from the current ones only in
+    # the registered validator-side files; its output is validated again, never rerun.
+    revalidated = (core_context or {}).get('revalidated_run')
+    checks = dict(current_implementation=(manifest['implementation_sha256'] == binding.implementation
+                                          or revalidated is not None),
                   bound_setting=setting == manifest['operation_variant'])
     realized = indexed(read_csv(folder / RESULTS[0]), 'person_id')
     people = indexed(read_csv(folder / RESULTS[1]), 'person_id')
@@ -851,12 +868,15 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
         context = core_context
         checks['core_full_horizon'] = manifest['end_sec'] == cfg['simulation']['duration_sec']
         archived = {name: sha(folder / name) for name in CORE_ATTACHMENTS}
-        # The copies made at start must be the READY receipt and registration that hold now.
-        ready_current = (context.get('ready_verified') is True
-                         and archived['preflight_ready.json'] == manifest.get('preflight_ready_sha256')
-                         == context.get('ready_sha256')
-                         and archived['formal_registration.json'] == manifest.get('formal_registration_sha256')
-                         == context.get('formal_registration_sha256'))
+        ready_current = ready_and_registration_current(context, archived, manifest)
+        if revalidated is not None:
+            report['revalidation'] = dict(
+                run_implementation='registered_validator_only_change', differing_files=revalidated['differing_files'],
+                validator_implementation_sha256=binding.implementation,
+                current_ready_sha256=context.get('ready_sha256'),
+                current_formal_registration_sha256=context.get('formal_registration_sha256'),
+                run_ready_sha256=revalidated['ready_sha256'],
+                run_formal_registration_sha256=revalidated['formal_registration_sha256'])
         checks['ready_and_registration_current'] = ready_current
         pending = list(context.get('pending_decisions', []))
         mode = legacy_comparison_mode(context['decisions'], setting)

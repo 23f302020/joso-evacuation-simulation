@@ -261,7 +261,8 @@ class Series:
         self.workspace = (self.root / cfg['workspace']).resolve()
         self.ledger = self.root / cfg['record_files'][1]
         self.record_files = {(self.root / p).resolve() for p in cfg['record_files']}
-        for entry in cfg.get('superseded_records', []):
+        # Technical amendment 3: the earlier records of revalidated runs are read-only too.
+        for entry in [*cfg.get('superseded_records', []), cfg.get('revalidation') or {}]:
             self.record_files |= {(self.root / p).resolve() for p in entry.get('record_files', [])}
 
     def ledger_rows(self):

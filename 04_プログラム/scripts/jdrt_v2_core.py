@@ -10,11 +10,13 @@ The v2 copy of the v1 gateway `realtime_choice_cell.py` (v2_core実行経路_設
 
 Only the standard library is imported at module level; the v2 runtime is loaded when a run needs it.
 """
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -38,6 +40,11 @@ REHEARSAL_BINDING_KEYS = ('plan_sha256',)
 # Review L5: the research series never writes the v1 record files or the files of the older v2 series.
 V1_CONFIG = '04_プログラム/config/jdrt_realtime_choice_v1.json'
 OLDER_SERIES_PREFIX = 'JDRT-v2_'
+# Technical amendment 3 (2026-12-25, JD-20261225-v2-c052-spillback-stop): the only files whose change may leave
+# a stored run valid. The executor and everything it imports are not in this list; core and cli only start it.
+VALIDATOR_SIDE = ('04_プログラム/scripts/jdrt_v2_actor_audit.py', '04_プログラム/scripts/jdrt_v2_cli.py',
+                  '04_プログラム/scripts/jdrt_v2_core.py', '04_プログラム/scripts/jdrt_v2_validate.py')
+MAXIMUM_WORKERS = 16
 FOREIGN_PATTERNS = ('runs/*/manifest.json', 'smoke/*/manifest.json', 'technical/*/manifest.json',
                     'technical/*/execution/manifest.json', '*/runs/*/manifest.json')
 
@@ -226,6 +233,8 @@ class Series:
     run_id_digits: int = 3
     # Superseded records (2026-12-16, JD-20261216-v2-option-a-rerun-go): read-only (record, ledger) pairs.
     superseded_records: tuple = ()
+    # Technical amendment 3: earlier records of the same runs, whose stored output is validated again.
+    revalidation: object = None
 
 
 def marker(series, run_id):
@@ -274,7 +283,8 @@ def series_view(root, name, plan_id=None, core_config=None):
         refuse_foreign_record_paths(root, record_files)
         superseded = superseded_record_sets(root, cfg, record_files)
         return Series('v2', root, cfg['protocol'], cfg['registration_id'], 'core', True, workspace,
-                      record_files, cells, None, input_id, run_id_digits=digits, superseded_records=superseded)
+                      record_files, cells, None, input_id, run_id_digits=digits, superseded_records=superseded,
+                      revalidation=revalidation_spec(root, cfg, record_files, superseded))
     if name == 'rehearsal':
         folder = _plan_folder(root, cfg, plan_id)
         if not (folder / 'plan.json').is_file():
@@ -309,6 +319,86 @@ def superseded_record_sets(root, cfg, record_files):
             raise ValueError('A superseded record file is a current record file: ' + str(files))
         sets.append(files)
     return tuple(sets)
+
+
+def revalidation_spec(root, cfg, record_files, superseded):
+    """Technical amendment 3: the registered validator-only change, or None.
+
+    `differing_files` names every source that may differ from the current one, with the SHA the stored runs
+    carry; `ready_sha256` and `formal_registration_sha256` are the ones those runs were started under.
+    """
+    entry = cfg.get('revalidation')
+    if entry is None:
+        return None
+    files = tuple(root / name for name in entry['record_files'])
+    refuse_foreign_record_paths(root, files)
+    other = {Path(p).resolve() for p in (*record_files, *(p for pair in superseded for p in pair))}
+    if (len(files) != 2 or any(p.resolve() in other for p in files)
+            or not str(entry.get('reason', '')).strip() or not str(entry.get('decided', '')).strip()):
+        raise ValueError('Revalidation needs its own two earlier record files, a reason and a decision')
+    differing = entry['differing_files']
+    if not differing or not set(differing) <= set(VALIDATOR_SIDE):
+        raise ValueError('Only validator-side files may differ: ' + ', '.join(sorted(differing)))
+    digests = [*differing.values(), entry['ready_sha256'], entry['formal_registration_sha256']]
+    if any(re.fullmatch('[0-9a-f]{64}', str(value)) is None for value in digests):
+        raise ValueError('Revalidation needs complete SHA-256 values')
+    count, others = entry['earlier_recorded_runs'], entry['runs_without_earlier_record']
+    if type(count) is not int or count < 1 or not isinstance(others, list) or len(set(others)) != len(others):
+        raise ValueError('Revalidation needs the number of earlier rows and the runs that have none')
+    return dict(earlier_recorded_runs=count, runs_without_earlier_record=tuple(others),
+                record_files=files, differing_files=dict(differing), ready_sha256=entry['ready_sha256'],
+                formal_registration_sha256=entry['formal_registration_sha256'])
+
+
+def validator_only_change(run_implementation, current, revalidation):
+    """True only if the run's sources differ from the current ones in exactly the registered files, each with
+    its registered earlier SHA. Any other added, missing or changed source refuses."""
+    if (revalidation is None or not isinstance(run_implementation, dict)
+            or run_implementation.keys() != current.keys()):
+        return False
+    differing = {name: digest for name, digest in run_implementation.items() if digest != current[name]}
+    return differing == revalidation['differing_files']
+
+
+def report_differences(old, new):
+    """Where a new report of the same stored output differs from its earlier report (technical amendment 3).
+
+    Only two additions are expected: `revalidation`, and the spillback fields of the actor audit, which must be
+    empty because the earlier report already passed. Every other value must be equal.
+    """
+    new = {key: value for key, value in new.items() if key not in ('revalidation', 'validation_report')}
+    problems = []
+    actor = new.get('actor_stream')
+    if isinstance(actor, dict):
+        actor = dict(actor)
+        for key, empty in (('spillback_blocked_terminal_pedestrians', []),
+                           ('spillback_blocked_terminal_pedestrian_count', 0)):
+            if actor.pop(key, empty) != empty:
+                problems.append('not_empty:actor_stream.' + key)
+        new['actor_stream'] = actor
+
+    def walk(a, b, path):
+        if isinstance(a, dict) and isinstance(b, dict):
+            for key in sorted(set(a) | set(b)):
+                where = f'{path}.{key}' if path else str(key)
+                if key not in a or key not in b:
+                    problems.append(('added:' if key not in a else 'removed:') + where)
+                else:
+                    walk(a[key], b[key], where)
+        elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+            for i, (x, y) in enumerate(zip(a, b)):
+                walk(x, y, f'{path}[{i}]')
+        elif a != b or type(a) is not type(b):
+            problems.append('changed:' + path)
+    # One JSON round trip, so that tuples and numbers compare as they are stored.
+    walk(old, json.loads(json.dumps(new, ensure_ascii=False)), '')
+    return problems
+
+
+def _validate_in_worker(root, run_id):
+    """One stored run in its own process: writes the usual validation report, no log and no record."""
+    cfg = load_core_config(root)
+    return CoreController(series_view(root, 'v2', core_config=cfg), cfg).validate(run_id)['validation_report']
 
 
 def parent_view(series):
@@ -599,6 +689,9 @@ class CoreController:
                        formal_registration_sha256=formal['sha256'], decisions=decisions,
                        pending_decisions=decided['pending'] + ['invalid:' + p for p in decided['problems']],
                        reference_workspace=decisions['legacy_core_v1_comparison'].get('reference_workspace'))
+        if self.is_revalidated(manifest, binding.implementation):
+            context['revalidated_run'] = {k: self.series.revalidation[k] for k in (
+                'differing_files', 'ready_sha256', 'formal_registration_sha256')}
         reference = self.superseded_reference(run_id, manifest)
         if reference is not None:
             context['superseded_reference'] = reference
@@ -621,6 +714,188 @@ class CoreController:
         # have one superseded run in each. The rerun must reproduce every one of them (all compared, none
         # skipped). One match keeps the single-reference form, so reports of one-set reruns are unchanged.
         return references[0] if len(references) == 1 else references
+
+    # --- technical amendment 3: stored output validated again ------------------------------------------
+    def is_revalidated(self, manifest, current):
+        return (manifest.get('implementation_sha256') != current
+                and validator_only_change(manifest.get('implementation_sha256'), current, self.series.revalidation))
+
+    def prior_rows(self):
+        """run_id -> row of the earlier records; refuses anything but validated rows in registered order."""
+        if self.series.revalidation is None:
+            return {}
+        path = self.series.revalidation['record_files'][1]
+        if not path.is_file():
+            raise RuntimeError('Earlier ledger is missing: ' + path.relative_to(self.root).as_posix())
+        rows = _ledger_rows(path)
+        # Without this, a missing or cut earlier ledger would silently skip the comparison with it.
+        if len(rows) != self.series.revalidation['earlier_recorded_runs']:
+            raise RuntimeError(f"Earlier ledger has {len(rows)} rows, registered: "
+                               f"{self.series.revalidation['earlier_recorded_runs']}")
+        if ([r.get('cell_id') for r in rows] != [c['cell_id'] for c in self.series.cells[:len(rows)]]
+                or len({r.get('run_id') for r in rows}) != len(rows)
+                or any(r.get('protocol') != self.series.protocol or r.get('purpose') != self.series.purpose
+                       or r.get('registration_id') != self.series.registration_id
+                       or r.get('validation_status') != 'PASS' for r in rows)):
+            raise RuntimeError('Earlier ledger is not the validated registered prefix')
+        return {r['run_id']: r for r in rows}
+
+    def prior_differences(self, run_id, manifest_sha256, report):
+        """Differences from the earlier report of a run in the earlier ledger; None only for a run registered
+        as having no row there."""
+        row = self.prior_rows().get(run_id)
+        if row is None:
+            return None if run_id in self.series.revalidation['runs_without_earlier_record'] else ['no_earlier_record']
+        proof = self.root / row['validation_report']
+        if row['manifest_sha256'] != manifest_sha256:
+            return ['manifest_sha256']
+        if not proof.is_file() or file_sha(proof) != row['validation_report_sha256']:
+            return ['earlier_validation_report_sha256']
+        return report_differences(read_json(proof), report)
+
+    def saved_report(self, run_id, manifest_path, manifest, name):
+        """A stored validation report that still describes these files, validator, READY and registration.
+
+        It may replace the second validation inside `record`; every output is hashed again here.
+        """
+        path = (self.root / name).resolve()
+        if not path.is_relative_to(self.workspace / 'validation') or not path.is_file():
+            raise RuntimeError('A saved report must be a file of this series validation folder')
+        report, current, binding = read_json(path), self.implementation(), self.record_binding()
+        if (report.get('run_id') != run_id or report.get('purpose') != self.series.purpose
+                or report.get('manifest_sha256') != file_sha(manifest_path) or binding is None
+                or not self.series.research):
+            raise RuntimeError('Saved report names another run, manifest or series')
+        if self.is_revalidated(manifest, current):
+            made = report.get('revalidation') or {}
+            same = (made.get('validator_implementation_sha256') == current
+                    and made.get('current_ready_sha256') == binding['ready_sha256']
+                    and made.get('current_formal_registration_sha256') == binding['formal_registration_sha256'])
+        else:
+            same = (manifest['implementation_sha256'] == current and 'revalidation' not in report
+                    and report.get('checks', {}).get('current_implementation') is True
+                    and manifest.get('preflight_ready_sha256') == binding['ready_sha256']
+                    and manifest.get('formal_registration_sha256') == binding['formal_registration_sha256'])
+        if not same:
+            raise RuntimeError('Saved report was made under another validator, READY or registration')
+        changed = [n for n, digest in manifest['output_sha256'].items()
+                   if not (manifest_path.parent / n).is_file() or file_sha(manifest_path.parent / n) != digest]
+        if changed:
+            raise RuntimeError('Run output changed since validation: ' + ', '.join(sorted(changed)))
+        return dict(report, validation_report=path.relative_to(self.root).as_posix())
+
+    def revalidation_targets(self):
+        """(run_id, manifest path, manifest) of every stored run to validate again, in registered order."""
+        if self.series.revalidation is None:
+            raise RuntimeError('No revalidation is registered')
+        current, prior = self.implementation(), self.prior_rows()
+        runs = {m['run_id']: (path, m) for path, m in self.core_records()
+                if m['status'] == 'COMPLETED' and self.is_revalidated(m, current)}
+        missing = sorted(set(prior) - set(runs))
+        if missing:
+            raise RuntimeError('Earlier recorded runs are missing or have other sources: ' + ', '.join(missing))
+        others = set(runs) - set(prior)
+        if others != set(self.series.revalidation['runs_without_earlier_record']):
+            raise RuntimeError('Stored runs without an earlier record differ from the registered ones: '
+                               + ', '.join(sorted(others)))
+        order = {c['cell_id']: i for i, c in enumerate(self.series.cells)}
+        chosen = sorted(runs, key=lambda rid: order[runs[rid][1]['cell_id']])
+        if [order[runs[rid][1]['cell_id']] for rid in chosen] != list(range(len(chosen))):
+            raise RuntimeError('Stored runs are not one run per cell of the registered prefix')
+        return [(rid, *runs[rid]) for rid in chosen]
+
+    def validate_parallel(self, run_ids, workers):
+        """run_id -> report path, or the exception; each run in a fresh process, so memory is returned."""
+        outcomes = {}
+        with ProcessPoolExecutor(max_workers=workers, max_tasks_per_child=1,
+                                 mp_context=multiprocessing.get_context('spawn')) as pool:
+            futures = {pool.submit(_validate_in_worker, self.root, run_id): run_id for run_id in run_ids}
+            for done in as_completed(futures):
+                run_id = futures[done]
+                error = done.exception()
+                outcomes[run_id] = error if error is not None else done.result()
+                print(f'{stamp()} {len(outcomes)}/{len(futures)} {run_id} '
+                      + ('validated' if error is None else f'{type(error).__name__}: {error}'),
+                      file=sys.stderr, flush=True)
+        return outcomes
+
+    def reusable_report(self, run_id, path, manifest):
+        """The newest saved PASS of an interrupted revalidation that `record` would accept, else None. A refused
+        validation is always made again: its cause (a locked file, for example) may be gone."""
+        found = sorted((self.workspace / 'validation').glob(f'{self.series.purpose}_{run_id}_2*.json'), reverse=True)
+        for proof in found:
+            try:
+                if read_json(proof).get('status') == 'PASS':
+                    return self.saved_report(run_id, path, manifest, proof)
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+        return None
+
+    def revalidate(self, workers, record=False):
+        """Validate the stored output of every earlier run again, in parallel; then record them one by one.
+
+        Nothing is recorded unless every run passes and every earlier recorded run gives the same report.
+        """
+        if type(workers) is not int or not 1 <= workers <= MAXIMUM_WORKERS:
+            raise ValueError(f'Workers must be between 1 and {MAXIMUM_WORKERS}')
+        if not self.ready_state()[0]:
+            raise RuntimeError('Current READY evidence (receipt, registration, sources) required')
+        self.assert_idle(allow_unrecorded=True)
+        targets = self.revalidation_targets()
+        earlier = self.series.revalidation['record_files']
+        before = {p: file_sha(p) for p in earlier}
+        # A run recorded before an interruption keeps the report its ledger row names (status() checked it).
+        done = {row['run_id']: row['validation_report'] for row in self.ledger()}
+        reports = {rid: (dict(read_json(self.root / done[rid]), validation_report=done[rid]) if rid in done
+                         else self.reusable_report(rid, path, m)) for rid, path, m in targets}
+        # The largest first: the last long one then never runs alone.
+        size = {rid: (path.parent / 'actor_observations.csv.gz').stat().st_size for rid, path, _ in targets}
+        open_runs = sorted((rid for rid in reports if reports[rid] is None), key=lambda rid: (-size[rid], rid))
+        outcomes = self.validate_parallel(open_runs, workers) if open_runs else {}
+        rows = []
+        for rid, path, m in targets:
+            row = {'run_id': rid, 'cell_id': m['cell_id'], 'reused_report': reports[rid] is not None}
+            rows.append(row)
+            outcome = outcomes.get(rid)
+            if isinstance(outcome, BaseException):
+                row['problems'] = [f'{type(outcome).__name__}: {outcome}']
+                continue
+            try:
+                report = reports[rid] or self.saved_report(rid, path, m, outcome)
+            except (RuntimeError, ValueError, KeyError) as error:
+                row['problems'] = [f'{type(error).__name__}: {error}']
+                continue
+            differences = self.prior_differences(rid, report['manifest_sha256'], report)
+            problems = [] if report.get('status') == 'PASS' else ['status:' + str(report.get('status'))]
+            problems += ['check:' + k for k, v in sorted(report.get('checks', {}).items()) if v is not True]
+            if report.get('core_adoption_permitted') is not True:
+                problems.append('core_adoption_not_permitted')
+            row.update(validation_report=report['validation_report'],
+                       validation_report_sha256=file_sha(self.root / report['validation_report']),
+                       earlier_record=differences is not None, problems=problems + (differences or []))
+        accepted = all(not row['problems'] for row in rows)
+        result = {'status': 'ALL_PASS_NOT_RECORDED' if accepted else 'STOPPED_NOTHING_RECORDED', 'workers': workers,
+                  'at_jst': stamp(), 'runs': rows, 'validated_now': len(open_runs),
+                  'earlier_records_sha256': {p.relative_to(self.root).as_posix(): d for p, d in before.items()}}
+        summary = self.workspace / 'validation' / (
+            'revalidation_' + datetime.now().strftime('%Y%m%dT%H%M%S%f') + '.json')
+        result['summary'] = summary.relative_to(self.root).as_posix()
+        save_json(summary, result)
+        if accepted and record:
+            for row in rows:
+                row['record'] = self.record(row['run_id'], row['validation_report'])['status']
+                save_json(summary, dict(result, status='RECORDING'))
+            if any(file_sha(p) != digest for p, digest in before.items()):
+                raise RuntimeError('Earlier record files changed during revalidation')
+            state = self.status()
+            holds = {k: state[k] for k in HOLDS if state[k]}
+            result.update(status='RECORDED' if not holds and state['recorded_cells'] == len(rows)
+                          else 'RECORDED_WITH_HOLDS', holds=holds, recorded_cells=state['recorded_cells'],
+                          next_cell=state['next_cell'],
+                          record_files_sha256={p.relative_to(self.root).as_posix(): file_sha(p)
+                                               for p in self.series.record_files})
+            save_json(summary, result)
+        return result
 
     # --- state ---------------------------------------------------------------------------------------
     def core_records(self):
@@ -750,7 +1025,12 @@ class CoreController:
             proof = self.root / row.get('validation_report', '')
             valid = (matched is not None and matched[1]['cell_id'] == row['cell_id']
                      and matched[1]['status'] == 'COMPLETED' and file_sha(matched[0]) == row['manifest_sha256']
-                     and row['implementation_sha256'] == current and proof.is_file()
+                     and (row['implementation_sha256'] == current
+                          # Technical amendment 3: a stored run validated again by the current validator.
+                          or (row.get('validator_implementation_sha256') == current
+                              and self.is_revalidated(matched[1], current)
+                              and row['implementation_sha256'] == matched[1]['implementation_sha256']))
+                     and proof.is_file()
                      and binding is not None and all(row.get(k) == binding[k] for k in self.binding_keys())
                      and file_sha(proof) == row['validation_report_sha256'])
             if valid:
@@ -903,7 +1183,9 @@ class CoreController:
             stream.write('\n')
         return dict(report, validation_report=target.relative_to(self.root).as_posix())
 
-    def record(self, run_id):
+    def record(self, run_id, validated_report=None):
+        """Validate and record the next run. A saved report replaces this validation only after `saved_report`
+        has bound it to the run, the validator, READY and the output bytes as they are now."""
         with single_writer(self.workspace):
             state = self.assert_idle(allow_unrecorded=True)
             path, m = self.find(run_id)
@@ -913,7 +1195,8 @@ class CoreController:
                 return {'status': 'ALREADY_RECORDED', 'run_id': run_id}
             if state['next_cell'] is None or m.get('cell_id') != state['next_cell']['cell_id']:
                 raise RuntimeError('Record order: only the next registered cell may be recorded')
-            v = self.validate(run_id)
+            v = (self.validate(run_id) if validated_report is None
+                 else self.saved_report(run_id, path, m, validated_report))
             if self.series.research:
                 if v.get('status') != 'PASS' or v.get('core_adoption_permitted') is not True:
                     raise RuntimeError('Core validation PASS with adoption permission required')
@@ -922,8 +1205,14 @@ class CoreController:
                     raise RuntimeError('A rehearsal run can never carry adoption permission')
                 if v.get('status') != 'PASS':
                     raise RuntimeError('Rehearsal validation PASS required')
-            if m['implementation_sha256'] != self.implementation() or file_sha(path) != v['manifest_sha256']:
+            current = self.implementation()
+            revalidated = self.is_revalidated(m, current)
+            if ((m['implementation_sha256'] != current and not revalidated)
+                    or file_sha(path) != v['manifest_sha256']):
                 raise RuntimeError('Source identity changed before record')
+            earlier = self.prior_differences(run_id, v['manifest_sha256'], v) if revalidated else None
+            if earlier:
+                raise RuntimeError('Revalidation differs from the earlier report: ' + '; '.join(earlier[:10]))
             binding = self.record_binding()
             if self.series.research and (binding is None
                                          or m['input_manifest_sha256'] != binding['input_manifest_sha256']):
@@ -942,11 +1231,21 @@ class CoreController:
                      'research_record': self.series.research, 'primary': primary, **binding}
             if self.series.plan_id:
                 entry['plan_id'] = self.series.plan_id
+            again = ''
+            if revalidated:
+                # The run keeps its own implementation SHA; the validator that accepted it is named separately.
+                entry.update(validator_implementation_sha256=current,
+                             run_ready_sha256=m['preflight_ready_sha256'],
+                             run_formal_registration_sha256=m['formal_registration_sha256'],
+                             earlier_record=(self.series.revalidation['record_files'][1].relative_to(
+                                 self.root).as_posix() if earlier is not None else None))
+                again = ('技術追補3：保存した出力を今の検証器で検証し直した（シミュレーションは再実行していない）。'
+                         + ('以前の検証報告と同じ結果。' if earlier is not None else '以前の記録は無い。') + '\n')
             kind = ('検証PASS・研究採用可' if self.series.research
                     else '技術の通し試験（rehearsal）。研究には記録しない')
             note = (f"### {run_id}（{entry['recorded_at_jst']} 記録）\n\n"
                     f"protocol={entry['protocol']}、registration={entry['registration_id']}、"
-                    f"cell={entry['cell_id']}、seed={entry['seed']}。{kind}。\n"
+                    f"cell={entry['cell_id']}、seed={entry['seed']}。{kind}。\n{again}"
                     f"主指標（検証報告の写し）：`{json.dumps(primary, ensure_ascii=False)}`。"
                     f"全セル完了前に方向を解釈しない。\n"
                     f"検証：`{v['validation_report']}`。次の1件は専用CLI statusを参照。")

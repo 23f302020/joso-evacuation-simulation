@@ -735,6 +735,307 @@ class SupersededRecordTests(unittest.TestCase):
             core.series_view(self.root, 'v2', core_config=cfg)
 
 
+VALIDATOR = '04_プログラム/scripts/jdrt_v2_validate.py'
+EXECUTOR = '04_プログラム/scripts/jdrt_v2_executor.py'
+RUN_SOURCES = {VALIDATOR: 'a' * 64, EXECUTOR: 'e' * 64}
+NEW_SOURCES = {VALIDATOR: 'b' * 64, EXECUTOR: 'e' * 64}
+
+
+class RevalidationController(FakeController):
+    """Fake validator that behaves like the real one for stored runs; no processes."""
+    blocked = {}
+
+    def __init__(self, series):
+        super().__init__(series)
+        self.current, self.validated = dict(NEW_SOURCES), []
+
+    def run_validator(self, run_id, folder, manifest):
+        report = super().run_validator(run_id, folder, manifest)
+        if self.is_revalidated(manifest, self.current):
+            binding = self.record_binding()
+            report['revalidation'] = dict(validator_implementation_sha256=self.current,
+                                          current_ready_sha256=binding['ready_sha256'],
+                                          current_formal_registration_sha256=binding['formal_registration_sha256'])
+        else:
+            report['checks'] = {'current_implementation': manifest['implementation_sha256'] == self.current}
+        blocked = self.blocked.get(run_id, [])
+        report['actor_stream'] = dict(status='PASS', spillback_blocked_terminal_pedestrians=blocked,
+                                      spillback_blocked_terminal_pedestrian_count=len(blocked))
+        return report
+
+    def validate_parallel(self, run_ids, workers):
+        self.validated = list(run_ids)
+        outcomes = {}
+        for run_id in run_ids:
+            try:
+                outcomes[run_id] = self.validate(run_id)['validation_report']
+            except RuntimeError as error:
+                outcomes[run_id] = error
+        return outcomes
+
+
+def revalidation_workspace(root, recorded=2, count=4):
+    """`recorded` runs in the earlier ledger and one more completed run that the earlier validator refused."""
+    cfg = {'protocol': 'art', 'registration_id': 'art', 'workspace': 'exp/ws', 'run_id_digits': 3,
+           'record_files': ['rec/r4.md', 'rec/r4.jsonl'], 'user_decisions': {},
+           'storage': {'headroom_factor': 2, 'margin_bytes': 10},
+           'revalidation': {'record_files': ['rec/r3.md', 'rec/r3.jsonl'], 'differing_files': {VALIDATOR: 'a' * 64},
+                            'ready_sha256': '7' * 64, 'formal_registration_sha256': '8' * 64,
+                            'earlier_recorded_runs': recorded,
+                            'runs_without_earlier_record': [f'c{recorded + 1:03d}'], 'reason': 'r', 'decided': 'd'}}
+    write(root / core.CORE_CONFIG, cfg)
+    workspace = root / 'exp/ws'
+    write(workspace / 'inputs/in1/cells.json', list(cells(count)))
+    write(workspace / 'preflight_ready.json', {'status': 'READY', 'input_id': 'in1', **READY_BINDING,
+                                               'storage': {'one_run_reserve_bytes': 0}})
+    series = core.series_view(root, 'v2')
+    rows = []
+    for i in range(recorded + 1):
+        run_id = f'c{i + 1:03d}'
+        folder = workspace / 'runs' / run_id
+        folder.mkdir(parents=True)
+        (folder / 'actor_observations.csv.gz').write_bytes(b'x' * (i + 1))
+        manifest = complete_run(series, run_id, series.cells[i], implementation=RUN_SOURCES)
+        manifest.update(preflight_ready_sha256='7' * 64, formal_registration_sha256='8' * 64, output_sha256={
+            'actor_observations.csv.gz': core.file_sha(folder / 'actor_observations.csv.gz')})
+        write(folder / 'manifest.json', manifest)
+        if i < recorded:
+            report = dict(status='PASS', run_id=run_id, purpose='core', checks={'artificial': True},
+                          manifest_sha256=core.file_sha(folder / 'manifest.json'), core_adoption_permitted=True,
+                          type4_outcomes={'admitted': 1}, actor_stream={'status': 'PASS'})
+            proof = workspace / 'validation' / f'core_{run_id}_20260101T000000000000.json'
+            write(proof, report)
+            rows.append(dict(run_id=run_id, cell_id=series.cells[i]['cell_id'], protocol='art', registration_id='art',
+                             purpose='core', validation_status='PASS', core_adoption_permitted=True,
+                             implementation_sha256=RUN_SOURCES, manifest_sha256=report['manifest_sha256'],
+                             validation_report=proof.relative_to(root).as_posix(),
+                             validation_report_sha256=core.file_sha(proof)))
+    ledger = root / 'rec/r3.jsonl'
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+    (root / 'rec/r3.md').write_text('# r3\n', encoding='utf-8')
+    return series
+
+
+class RevalidationTests(unittest.TestCase):
+    """Technical amendment 3: stored output validated again by a changed validator, never rerun."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.series = revalidation_workspace(self.root)
+        self.gate = RevalidationController(self.series)
+        self.gate.blocked = {'c003': [{'actor_id': 'p'}]}
+        self.r3 = {p: p.read_bytes() for p in self.series.revalidation['record_files']}
+
+    def rows(self):
+        return core._ledger_rows(self.series.record_files[1])
+
+    def rewrite_earlier_report(self, run_id, **changes):
+        """An earlier report with other values, correctly bound by the earlier ledger."""
+        ledger = self.series.revalidation['record_files'][1]
+        rows = core._ledger_rows(ledger)
+        row = next(r for r in rows if r['run_id'] == run_id)
+        proof = self.root / row['validation_report']
+        write(proof, dict(core.read_json(proof), **changes))
+        row['validation_report_sha256'] = core.file_sha(proof)
+        ledger.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+
+    def test_only_the_registered_difference_is_accepted(self):
+        spec = self.series.revalidation
+        self.assertTrue(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, spec))
+        for name, run, current in (
+                ('executor differs too', {**RUN_SOURCES, EXECUTOR: 'f' * 64}, NEW_SOURCES),
+                ('another earlier validator', {**RUN_SOURCES, VALIDATOR: 'c' * 64}, NEW_SOURCES),
+                ('source added', RUN_SOURCES, {**NEW_SOURCES, 'x.py': '1' * 64}),
+                ('source removed', {**RUN_SOURCES, 'x.py': '1' * 64}, NEW_SOURCES),
+                ('nothing differs', NEW_SOURCES, NEW_SOURCES), ('not a mapping', None, NEW_SOURCES)):
+            with self.subTest(name):
+                self.assertFalse(core.validator_only_change(run, current, spec))
+        self.assertFalse(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, None))
+
+    def test_registration_refuses_execution_files_and_shared_record_files(self):
+        cfg = core.load_core_config(self.root)
+        for name, change in (('execution file', {'differing_files': {EXECUTOR: 'a' * 64}}),
+                             ('empty', {'differing_files': {}}), ('short SHA', {'ready_sha256': 'abc'}),
+                             ('current record files', {'record_files': cfg['record_files']}), ('reason', {'reason': ' '})):
+            with self.subTest(name), self.assertRaises(ValueError):
+                core.series_view(self.root, 'v2', core_config=dict(cfg, revalidation={**cfg['revalidation'], **change}))
+
+    def test_every_validator_side_file_exists_and_none_is_imported_by_the_executor(self):
+        root = Path(core.__file__).resolve().parents[2]
+        for name in core.VALIDATOR_SIDE:
+            self.assertTrue((root / name).is_file(), name)
+        import subprocess
+        import sys
+        code = ('import sys; import scripts.jdrt_v2_executor; '
+                'print("\\n".join(m for m in sys.modules if m.startswith("scripts.")))')
+        loaded = subprocess.run([sys.executable, '-B', '-c', code], cwd=root / '04_プログラム', check=True,
+                                stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.split()
+        self.assertIn('scripts.jdrt_v2_policy', loaded)
+        for name in core.VALIDATOR_SIDE:
+            self.assertNotIn('scripts.' + Path(name).stem, loaded)
+
+    def test_all_runs_are_revalidated_and_recorded_without_touching_the_earlier_files(self):
+        with self.assertRaisesRegex(RuntimeError, 'unrecorded'):
+            self.gate.launch('c004')
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual((result['status'], result['recorded_cells']), ('RECORDED', 3))
+        self.assertEqual(self.gate.validated, ['c003', 'c002', 'c001'])  # largest first
+        rows = self.rows()
+        self.assertEqual([r['run_id'] for r in rows], ['c001', 'c002', 'c003'])
+        for row in rows:
+            self.assertEqual((row['implementation_sha256'], row['validator_implementation_sha256']),
+                             (RUN_SOURCES, NEW_SOURCES))
+            self.assertEqual((row['run_ready_sha256'], row['formal_registration_sha256']), ('7' * 64, '5' * 64))
+        self.assertEqual([r['earlier_record'] for r in rows], ['rec/r3.jsonl', 'rec/r3.jsonl', None])
+        self.assertEqual(self.r3, {p: p.read_bytes() for p in self.r3})
+        text = self.series.record_files[0].read_text(encoding='utf-8')
+        self.assertEqual(text.count('シミュレーションは再実行していない'), 3)
+        self.assertEqual(self.gate.launch('c004')['cell_id'], 'S3_seed1')
+
+    def test_a_new_run_after_the_revalidation_is_recorded_as_usual(self):
+        self.gate.revalidate(1, record=True)
+        complete_run(self.series, 'c004', self.series.cells[3], implementation=NEW_SOURCES)
+        self.assertEqual(self.gate.record('c004')['status'], 'RECORDED')
+        self.assertNotIn('validator_implementation_sha256', self.rows()[-1])
+        self.assertEqual(self.gate.status()['recorded_cells'], 4)
+
+    def test_without_record_nothing_is_written_and_the_reports_are_reused(self):
+        self.assertEqual(self.gate.revalidate(2)['status'], 'ALL_PASS_NOT_RECORDED')
+        self.assertFalse(self.series.record_files[1].exists())
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual((result['status'], result['validated_now']), ('RECORDED', 0))
+
+    def test_interrupted_recording_resumes(self):
+        self.gate.revalidate(2)
+        report = core.read_json(max(self.gate.workspace.glob('validation/revalidation_*.json')))['runs'][0]
+        self.gate.record('c001', report['validation_report'])
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual([r['record'] for r in result['runs']], ['ALREADY_RECORDED', 'RECORDED', 'RECORDED'])
+
+    def test_a_changed_validator_or_ready_does_not_reuse_reports(self):
+        self.gate.revalidate(2)
+        receipt = self.gate.workspace / 'preflight_ready.json'
+        write(receipt, dict(core.read_json(receipt), note='issued again'))
+        self.assertEqual(self.gate.revalidate(2)['validated_now'], 3)
+        self.gate.current = {**NEW_SOURCES, VALIDATOR: 'd' * 64}
+        self.assertEqual(self.gate.revalidate(2)['validated_now'], 3)
+
+    def test_any_difference_from_the_earlier_report_records_nothing(self):
+        for name, change, problem in (
+                ('value', dict(type4_outcomes={'admitted': 2}), 'changed:type4_outcomes.admitted'),
+                ('missing field', dict(extra=1), 'removed:extra'),
+                ('type', dict(checks={'artificial': 1}), 'changed:checks.artificial')):
+            with self.subTest(name):
+                self.rewrite_earlier_report('c002', **change)
+                result = self.gate.revalidate(2, record=True)
+                self.assertEqual(result['status'], 'STOPPED_NOTHING_RECORDED')
+                self.assertEqual([r['problems'] for r in result['runs']], [[], [problem], []])
+                self.assertFalse(self.series.record_files[1].exists())
+                self.rewrite_earlier_report('c002', type4_outcomes={'admitted': 1}, checks={'artificial': True})
+                proof = self.gate.workspace / 'validation/core_c002_20260101T000000000000.json'
+                clean = core.read_json(proof)
+                clean.pop('extra', None)
+                write(proof, clean)
+                self.rewrite_earlier_report('c002')
+
+    def test_a_new_spillback_in_an_already_passed_run_stops(self):
+        self.gate.blocked = {'c001': [{'actor_id': 'p'}]}
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual(result['status'], 'STOPPED_NOTHING_RECORDED')
+        self.assertIn('not_empty:actor_stream.spillback_blocked_terminal_pedestrians', result['runs'][0]['problems'])
+        with self.assertRaisesRegex(RuntimeError, 'differs from the earlier report'):
+            self.gate.record('c001')
+
+    def test_an_invalid_or_crashed_validation_records_nothing(self):
+        self.gate.validation = {'status': 'INVALID', 'checks': {'artificial': False}, 'core_adoption_permitted': False}
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual(result['status'], 'STOPPED_NOTHING_RECORDED')
+        self.assertIn('check:artificial', result['runs'][2]['problems'])
+        self.gate.validation = {}
+        with patch.object(self.gate, 'validate_parallel',
+                          return_value={r: MemoryError('worker') for r in ('c001', 'c002', 'c003')}):
+            write(self.gate.workspace / 'preflight_ready.json', dict(
+                core.read_json(self.gate.workspace / 'preflight_ready.json'), note='x'))
+            result = self.gate.revalidate(2, record=True)
+        self.assertEqual(result['runs'][0]['problems'], ['MemoryError: worker'])
+        self.assertFalse(self.series.record_files[1].exists())
+
+    def test_changed_output_or_foreign_report_is_never_recorded(self):
+        self.gate.revalidate(2)
+        runs = core.read_json(max(self.gate.workspace.glob('validation/revalidation_*.json')))['runs']
+        with self.assertRaisesRegex(RuntimeError, 'another run'):
+            self.gate.record('c001', runs[1]['validation_report'])
+        with self.assertRaisesRegex(RuntimeError, 'validation folder'):
+            self.gate.record('c001', 'exp/ws/runs/c001/manifest.json')
+        (self.gate.workspace / 'runs/c001/actor_observations.csv.gz').write_bytes(b'changed')
+        with self.assertRaisesRegex(RuntimeError, 'output changed'):
+            self.gate.record('c001', runs[0]['validation_report'])
+        self.assertFalse(self.series.record_files[1].exists())
+
+    def test_an_empty_or_cut_earlier_ledger_refuses_everywhere(self):
+        ledger = self.series.revalidation['record_files'][1]
+        self.gate.blocked = {'c002': [{'actor_id': 'p'}]}
+        for data in (b'', ledger.read_bytes().splitlines(True)[0]):
+            ledger.write_bytes(data)
+            for call in (lambda: self.gate.revalidate(2, record=True), lambda: self.gate.record('c001')):
+                with self.subTest(len(data)), self.assertRaisesRegex(RuntimeError, 'registered: 2'):
+                    call()
+        self.assertFalse(self.series.record_files[1].exists())
+
+    def test_the_run_without_an_earlier_record_must_be_the_registered_one(self):
+        manifest = self.gate.workspace / 'runs/c003/manifest.json'
+        write(manifest, dict(core.read_json(manifest), status='INVALID'))
+        with self.assertRaisesRegex(RuntimeError, 'without an earlier record'):
+            self.gate.revalidation_targets()
+
+    def test_a_refused_validation_is_made_again(self):
+        self.gate.validation = {'status': 'INVALID', 'core_adoption_permitted': False}
+        self.assertEqual(self.gate.revalidate(2)['status'], 'STOPPED_NOTHING_RECORDED')
+        self.gate.validation = {}
+        result = self.gate.revalidate(2, record=True)
+        self.assertEqual((result['status'], result['validated_now']), ('RECORDED', 3))
+
+    def test_missing_run_or_disordered_cells_refuse(self):
+        manifest = self.gate.workspace / 'runs/c002/manifest.json'
+        original = manifest.read_bytes()
+        write(manifest, dict(core.read_json(manifest), implementation_sha256={**RUN_SOURCES, EXECUTOR: '0' * 64}))
+        with self.assertRaisesRegex(RuntimeError, 'c002'):
+            self.gate.revalidation_targets()
+        manifest.write_bytes(original)
+        third = self.gate.workspace / 'runs/c003/manifest.json'
+        write(third, dict(core.read_json(third), cell_id='S3_seed1'))
+        with self.assertRaisesRegex(RuntimeError, 'registered prefix'):
+            self.gate.revalidation_targets()
+
+    def test_ready_and_worker_bounds_are_required(self):
+        for workers in (0, core.MAXIMUM_WORKERS + 1, True):
+            with self.subTest(workers), self.assertRaises(ValueError):
+                self.gate.revalidate(workers)
+        self.gate.is_ready = False
+        with self.assertRaisesRegex(RuntimeError, 'READY'):
+            self.gate.revalidate(1)
+
+    def test_saved_report_also_binds_a_new_run(self):
+        self.gate.revalidate(1, record=True)
+        manifest = complete_run(self.series, 'c004', self.series.cells[3], implementation=NEW_SOURCES)
+        binding = self.gate.record_binding()
+        manifest.update(preflight_ready_sha256=binding['ready_sha256'], output_sha256={},
+                        formal_registration_sha256=binding['formal_registration_sha256'])
+        write(self.gate.workspace / 'runs/c004/manifest.json', manifest)
+        report = self.gate.validate('c004')['validation_report']
+        self.assertEqual(self.gate.record('c004', report)['status'], 'RECORDED')
+
+    def test_real_worker_processes_return_their_errors(self):
+        gate = core.CoreController(self.series, core.load_core_config(self.root))
+        outcomes = gate.validate_parallel(['c001', 'missing'], 2)
+        self.assertEqual(set(outcomes), {'c001', 'missing'})
+        self.assertTrue(all(isinstance(v, Exception) for v in outcomes.values()), outcomes)
+        self.assertIn('missing', str(outcomes['missing']))
+
+
 class ViewAndPlanTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

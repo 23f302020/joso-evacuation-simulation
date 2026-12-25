@@ -4,9 +4,11 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
+import xml.etree.ElementTree as ET
 
-from scripts.jdrt_v2_actor_audit import (TerminalPedestrianGate, arrival_tail_accepted, controller_arrival_ids,
-                                         junction_of_internal_edge, v2_event)
+from scripts.jdrt_v2_actor_audit import (SpillbackGate, TerminalPedestrianGate, arrival_tail_accepted,
+                                         body_in_junctions, controller_arrival_ids, junction_of_internal_edge,
+                                         spillback_topology, upstream_position, v2_event, vehicle_type_lengths)
 from scripts.jdrt_v2_evidence import figure40_sites
 from scripts.jdrt_v2_population import (allocate_households_by_town, check_crew_bound, city_household_size,
                                         own_town_households, town_household_targets)
@@ -205,6 +207,133 @@ class GridlockBlockedPedestrian(unittest.TestCase):
         self.assertEqual({b['actor_id']: b['blocking_vehicle_ids'] for b in blocked},
                          {'p': ['a'], 'q': ['a', 'b'], 'r': ['c']})
         self.assertEqual([u['actor_id'] for u in unblocked], ['s'])
+
+
+# A(100 m) -> 交差点 J（内部 8 m）-> B(6 m) -> 交差点 K（内部 4+3 m）-> C(50 m)。
+# J の横断歩道 c0 は B を、c1 は A を横切る。歩行域 w0 は c0、w1 は c1 につながる。w2 はどれにもつながらない。
+SPILLBACK_NET = ET.fromstring("""<net>
+<edge id=":J_0" function="internal"><lane id=":J_0_0" length="8"/></edge>
+<edge id=":K_0" function="internal"><lane id=":K_0_0" length="4"/></edge>
+<edge id=":K_1" function="internal"><lane id=":K_1_0" length="3"/></edge>
+<edge id=":J_c0" function="crossing" crossingEdges="B D"><lane id=":J_c0_0" length="5"/></edge>
+<edge id=":J_c1" function="crossing" crossingEdges="A"><lane id=":J_c1_0" length="5"/></edge>
+<edge id=":K_c0" function="crossing" crossingEdges="B"><lane id=":K_c0_0" length="5"/></edge>
+<edge id=":J_w0" function="walkingarea"><lane id=":J_w0_0" length="2"/></edge>
+<edge id=":J_w1" function="walkingarea"><lane id=":J_w1_0" length="2"/></edge>
+<edge id=":J_w2" function="walkingarea"><lane id=":J_w2_0" length="2"/></edge>
+<edge id="A" from="I" to="J"><lane id="A_0" length="100"/></edge>
+<edge id="B" from="J" to="K"><lane id="B_0" length="6"/></edge>
+<edge id="C" from="K" to="L"><lane id="C_0" length="50"/></edge>
+<connection from="A" to="B" fromLane="0" toLane="0" via=":J_0_0"/>
+<connection from="B" to="C" fromLane="0" toLane="0" via=":K_0_0"/>
+<connection from=":J_0" to="B" fromLane="0" toLane="0"/>
+<connection from=":K_0" to="C" fromLane="0" toLane="0" via=":K_1_0"/>
+<connection from=":K_1" to="C" fromLane="0" toLane="0"/>
+<connection from=":J_w0" to=":J_c0" fromLane="0" toLane="0"/>
+<connection from=":K_w0" to=":K_c0" fromLane="0" toLane="0"/>
+<connection from=":J_c1" to=":J_w1" fromLane="0" toLane="0"/>
+</net>""")
+
+
+class SpillbackBlockedPedestrian(unittest.TestCase):
+    """技術追補3: 前端は交差点の先、車体の後ろは交差点の中、という車に塞がれた歩行者。"""
+    END, STEP = 10., 1.
+
+    def setUp(self):
+        self.topology = spillback_topology(SPILLBACK_NET)
+
+    def row(self, edge='B', position=2., index=1, version=0, distance=500., lane=None):
+        return dict(road_id=edge, lane_id=lane or edge + '_0', lane_position_m=str(position), distance_m=str(distance),
+                    route_index=str(index), route_version=str(version))
+
+    def body(self, length, routes=None, **row):
+        return [(b['junction_id'], b['exit_edge'], b['entry_edge'], b['inside_m'], b['reaches_entry_edge'])
+                for b in body_in_junctions(self.row(**row), length, routes or {0: ['A', 'B', 'C']}, self.topology)]
+
+    def classify(self, first=2., last=None, speed=0., pedestrian_edge=':J_w0', length=12., routes=None,
+                 state='onroad', skip=(), **row):
+        """車1台は first から last まで毎秒止まる。歩行者は 6 秒から終了時刻まで止まる。"""
+        gate, last = SpillbackGate(self.STEP, self.END), self.END if last is None else last
+        for now in range(int(first), int(last) + 1):
+            if now not in skip:
+                gate.observe_vehicle('bg', row.get('edge', 'B'), speed, state, float(now), self.row(**row))
+        stops = [dict(actor_id='p', edge=pedestrian_edge, stop=dict(first_sec=6., duration_sec=5.))]
+        return gate.classify([dict(actor_id='p', edge=pedestrian_edge)], stops,
+                             {'bg': routes or {0: ['A', 'B', 'C']}}, {'bg': length}, self.topology)
+
+    def test_topology_reads_chains_and_linked_crossings(self):
+        self.assertEqual(self.topology['chains'], {('A', 'B'): 8., ('B', 'C'): 7.})
+        self.assertEqual(self.topology['crossings_at'][':J_w0'], {':J_c0'})
+        self.assertEqual(self.topology['crossings_at'][':J_w1'], {':J_c1'})
+        self.assertNotIn(':J_w2', self.topology['crossings_at'])
+
+    def test_body_is_traced_back_from_the_front(self):
+        self.assertEqual(self.body(4.5, position=5.), [])          # 全部が B の上
+        self.assertEqual(self.body(5., position=5.), [])           # 後端がちょうど辺の始まり
+        self.assertEqual(self.body(6., position=5.), [('J', 'B', 'A', 1., False)])
+        self.assertEqual(self.body(12., position=2.), [('J', 'B', 'A', 8., True)])
+
+    def test_body_is_traced_over_a_short_edge(self):
+        # C の 1 m に前端、12 m の車：K の内部 7 m、B の 4 m で終わる。15 m なら J まで届く。
+        self.assertEqual(self.body(12., edge='C', index=2, position=1.), [('K', 'C', 'B', 7., True)])
+        self.assertEqual(self.body(15., edge='C', index=2, position=1.),
+                         [('K', 'C', 'B', 7., True), ('J', 'B', 'A', 1., False)])
+
+    def test_front_inside_the_next_junction_reaches_back_to_the_previous_one(self):
+        # 前端は K の2本目の内部車線の 1 m（K の入口から 5 m）。B は 6 m なので 12 m の車は J に 1 m 残る。
+        self.assertEqual(self.body(12., edge=':K_1', lane=':K_1_0', position=1., index=1), [('J', 'B', 'A', 1., False)])
+        self.assertEqual(self.body(10., edge=':K_1', lane=':K_1_0', position=1., index=1), [])
+
+    def test_route_change_is_followed_into_the_earlier_version(self):
+        self.assertEqual(self.body(12., version=1, index=0, routes={0: ['A', 'B', 'D'], 1: ['B', 'C']}),
+                         [('J', 'B', 'A', 8., True)])
+        self.assertEqual(upstream_position({0: ['A', 'B'], 1: ['B'], 2: ['B', 'C']}, 2, 0, 'B'), (0, 0, 'A'))
+
+    def test_unknown_history_never_reaches_the_junction(self):
+        for name, routes in {'no_earlier_version': {1: ['B', 'C']}, 'edge_not_in_earlier': {0: ['A', 'D'], 1: ['B']},
+                             'ambiguous_entry': {0: ['A', 'B', 'X', 'B'], 1: ['B']}}.items():
+            with self.subTest(name):
+                self.assertEqual(self.body(12., version=1, index=0, routes=routes), [])
+        self.assertEqual(self.body(12., routes={0: ['X', 'B', 'C']}), [])     # つながりのない手前の辺
+        self.assertEqual(self.body(12., routes={0: ['A', 'C']}), [])           # 行と経路が合わない
+        self.assertEqual(self.body(12., distance=11.9), [])                    # 車長の分を走っていない
+        self.assertEqual(self.body(12., distance='nan'), [])
+
+    def test_spilled_vehicle_blocks_the_pedestrian_at_its_crossing(self):
+        blocked, remaining = self.classify()
+        self.assertEqual(remaining, [])
+        self.assertEqual(blocked, [dict(
+            actor_id='p', edge=':J_w0', junction_id='J', stop_start_sec=6., stop_duration_sec=5.,
+            blocking_vehicles=[dict(vehicle_id='bg', length_m=12., front_edge='B', front_position_m=2.,
+                                    stop_start_sec=2., crossings=[':J_c0'], junction_id='J', exit_edge='B',
+                                    entry_edge='A', inside_m=8., reaches_entry_edge=True)])])
+        self.assertEqual(len(self.classify(first=6)[0]), 1)                       # 同時に止まり始めた車
+        self.assertEqual(len(self.classify(pedestrian_edge=':J_c0')[0]), 1)       # 横断歩道の上の歩行者
+
+    def test_entry_crossing_counts_only_when_the_body_reaches_the_entry_edge(self):
+        self.assertEqual(len(self.classify(pedestrian_edge=':J_w1')[0]), 1)
+        self.assertEqual(len(self.classify(pedestrian_edge=':J_w1', length=9.)[0]), 0)
+
+    def test_everything_else_stays_unblocked(self):
+        cases = {'short_vehicle': dict(length=2.), 'unknown_length': dict(length=None),
+                 'later_stop': dict(first=7), 'left_before_end': dict(last=9), 'moving': dict(speed=.1),
+                 'missing_step': dict(skip=(7,)), 'not_onroad': dict(state='parked'),
+                 'other_junction': dict(pedestrian_edge=':K_w0'), 'no_linked_crossing': dict(pedestrian_edge=':J_w2')}
+        for name, case in cases.items():
+            with self.subTest(name):
+                blocked, remaining = self.classify(**case)
+                self.assertEqual((blocked, len(remaining)), ([], 1))
+
+    def test_moving_to_the_next_edge_restarts_the_stop(self):
+        gate = SpillbackGate(self.STEP, self.END)
+        for now in range(2, 11):
+            edge = 'A' if now < 8 else 'B'
+            gate.observe_vehicle('bg', edge, 0., 'onroad', float(now), self.row(edge=edge))
+        self.assertEqual(gate.vehicle_stops['bg']['first_sec'], 8.)
+
+    def test_type_lengths_come_from_the_run_types_file(self):
+        root = ET.fromstring('<r><vType id="background_large" length="12"/><vType id="x"/></r>')
+        self.assertEqual(vehicle_type_lengths(root), {'background_large': 12.})
 
 
 class ToolchainGuard(unittest.TestCase):

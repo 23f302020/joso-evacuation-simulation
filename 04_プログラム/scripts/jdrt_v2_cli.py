@@ -66,7 +66,14 @@ def core_parser(commands):
     actions = core.add_subparsers(dest='action', required=True)
     actions.add_parser('status')
     for name in ('start-next', 'check', 'validate', 'record'):
-        run_id_argument(actions.add_parser(name))
+        sub = actions.add_parser(name)
+        run_id_argument(sub)
+        if name == 'record':
+            sub.add_argument('--validated-report', help='saved report of `validate` to use instead of validating '
+                             'again; it is bound to the run, validator, READY and output bytes first')
+    again = actions.add_parser('revalidate', help='technical amendment 3: validate stored runs again in parallel')
+    again.add_argument('--workers', type=int, required=True)
+    again.add_argument('--record', action='store_true', help='record them in order if every run passes')
     execute = actions.add_parser('execute', help=argparse.SUPPRESS)
     run_id_argument(execute)
     execute.add_argument('--cell-id', required=True)
@@ -117,7 +124,9 @@ def core_command(args):
         elif action == 'validate':
             result = controller.validate(args.run_id)
         elif action == 'record':
-            result = controller.record(args.run_id)
+            result = controller.record(args.run_id, args.validated_report)
+        elif action == 'revalidate':
+            result = controller.revalidate(args.workers, args.record)
         elif action in ('recover', 'reject'):
             result = controller.recover_run(args.run_id, args.reason, reject=action == 'reject')
         elif action == 'recover-launch':
@@ -296,7 +305,7 @@ def main():
         parser.exit(2, f'{type(error).__name__}: {error}\n')
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     return int(isinstance(report, dict) and report.get('status') in (
-        'INVALID', 'FAILED', 'INCOMPLETE', 'PENDING_EVIDENCE'))
+        'INVALID', 'FAILED', 'INCOMPLETE', 'PENDING_EVIDENCE', 'STOPPED_NOTHING_RECORDED', 'RECORDED_WITH_HOLDS'))
 
 
 if __name__ == '__main__':

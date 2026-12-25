@@ -123,10 +123,76 @@ def audit(root, run_id, series='v2', plan_id=None):
             'all_status_holds_clear_at_finish': True, 'next_cell': status['next_cell'], 'next_start_performed': False}
 
 
+def audit_revalidation(root, summary):
+    """V2 amendment 3: the readback of the last row written by `core revalidate --record`.
+
+    There is no finish operation and no second validation: the one new report is bound by its SHA and was
+    compared with the earlier report of the run, so `original_and_record_validation_checks_differ` compares
+    the checks named in the summary (none may be a problem). The other proofs are those of `audit`.
+    """
+    root = Path(root).resolve()
+    cfg = view(root, 'v2')
+    workspace = local(root, cfg['workspace'])
+    summary = Path(summary).resolve()
+    require(summary.is_relative_to(workspace / 'validation'), 'Summary must be in the validation folder')
+    done = read(summary)
+    require(done['status'] == 'RECORDED' and done['holds'] == {} and done['runs']
+            and all(r['problems'] == [] and r['record'] in ('RECORDED', 'ALREADY_RECORDED') for r in done['runs']),
+            'Revalidation is not completely recorded')
+    records = [local(root, name) for name in cfg['record_files']]
+    require(len(records) == len(set(records)) == 2, 'Two distinct record files required')
+    hashes = {p.relative_to(root).as_posix(): digest(p) for p in records}
+    require(hashes == done['record_files_sha256'], 'Record bytes changed since revalidation; preserve and inspect')
+    require(all(digest(local(root, name)) == value for name, value in done['earlier_records_sha256'].items()),
+            'Earlier record files changed since revalidation')
+    ledger = [json.loads(s) for s in records[-1].read_text(encoding='utf-8-sig').splitlines() if s.strip()]
+    require([(r['run_id'], r['cell_id'], r['validation_report'], r['validation_report_sha256']) for r in ledger]
+            == [(r['run_id'], r['cell_id'], r['validation_report'], r['validation_report_sha256'])
+                for r in done['runs']], 'Ledger and revalidation summary differ')
+    require([row['cell_id'] for row in ledger] == [cell['cell_id'] for cell in cfg['cells'][:len(ledger)]]
+            and len({row['run_id'] for row in ledger}) == len(ledger)
+            and all(row['protocol'] == cfg['protocol'] and row['registration_id'] == cfg['registration_id']
+                    for row in ledger), 'Ledger is not the registered prefix')
+    keys, current = binding_now(workspace, cfg)
+    require(current is not None and all(current.get(k) is not None for k in keys)
+            and all(r.get(k) == current[k] for r in ledger for k in keys),
+            'Ledger rows are not bound to the current READY inputs, parameters and registration')
+    text = records[0].read_text(encoding='utf-8-sig')
+    for row in ledger:
+        run_id = row['run_id']
+        manifest_path = workspace / 'runs' / run_id / 'manifest.json'
+        report_path = local(root, row['validation_report'])
+        require(text.count(marker(cfg, run_id)) == 1 and digest(manifest_path) == row['manifest_sha256']
+                and digest(report_path) == row['validation_report_sha256'], 'Record evidence differs: ' + run_id)
+        report = read(report_path)
+        require(report['run_id'] == run_id and report['status'] == 'PASS'
+                and report['core_adoption_permitted'] is True and report['checks']
+                and all(v is True for v in report['checks'].values())
+                and report['revalidation']['validator_implementation_sha256']
+                == row['validator_implementation_sha256'], 'Current PASS required: ' + run_id)
+        # The run keeps its own sources; the validator that accepted it must be the current one.
+        require(read(manifest_path)['implementation_sha256'] == row['implementation_sha256']
+                and all(digest(local(root, p)) == h for p, h in row['validator_implementation_sha256'].items()),
+                'Validator sources differ: ' + run_id)
+    last = ledger[-1]
+    return {'at_jst': datetime.now().astimezone().isoformat(), 'status': READBACK_STATUS,
+            'scope': 'terminal_metadata_only_not_new_physics_validation_or_live_start_permission',
+            'basis': 'technical_amendment_3_revalidation_of_stored_output', 'series': 'v2', 'plan_id': None,
+            'research_series': True, 'run_id': last['run_id'], 'registration_id': cfg['registration_id'],
+            'recorded_cells': len(ledger), 'record_files_sha256': hashes, 'record_single_marker': True,
+            'unique_current_registration_ledger': True, 'formal_row': last,
+            'original_and_record_validation_checks_differ': [], 'source_current': True,
+            'all_status_holds_clear_at_finish': True, 'next_cell': done['next_cell'],
+            'revalidation_summary': summary.relative_to(root).as_posix(),
+            'revalidation_summary_sha256': digest(summary), 'next_start_performed': False}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root', type=Path, default=ROOT)
-    parser.add_argument('--run-id', required=True)
+    one = parser.add_mutually_exclusive_group(required=True)
+    one.add_argument('--run-id')
+    one.add_argument('--revalidation', type=Path, help='V2 amendment 3: summary written by core revalidate --record')
     parser.add_argument('--series', choices=('v2', 'rehearsal'), required=True)  # V2
     parser.add_argument('--plan-id')  # V2
     parser.add_argument('--output', type=Path, required=True, help='Fresh metadata report; existing paths refused')
@@ -136,7 +202,9 @@ if __name__ == '__main__':
     # V2: evidence stays inside the series workspace, never in the shared v1 goal folder.
     evidence = local(root, view(root, args.series, args.plan_id)['workspace']) / EVIDENCE
     require(output.is_relative_to(evidence), 'Write metadata only inside the series evidence folder')
-    result = audit(root, args.run_id, args.series, args.plan_id)
+    require(args.revalidation is None or args.series == 'v2', 'Revalidation belongs to the research series')
+    result = (audit(root, args.run_id, args.series, args.plan_id) if args.revalidation is None
+              else audit_revalidation(root, args.revalidation))
     with output.open('x', encoding='utf-8') as stream:
         json.dump(result, stream, ensure_ascii=False, indent=2)
         stream.write('\n')

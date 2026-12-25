@@ -16,6 +16,10 @@ The body is v1's function (jdrt_realtime_choice_validate.py) copied unchanged ex
      グリッドロックに塞がれた歩行者（gridlock_blocked_pedestrian）として数え、無効にしない。
      グリッドロックは除外理由にしない、という基本方針による。塞ぐ車がいなければ v1 と同じく無効。
      判定は最終時刻の行の順に左右されないよう、全行を読んだ後に行う。
+  5. （技術追補3）4 で塞ぐ車が見つからない歩行者だけを、もう一度調べる。前端は交差点の先の辺にあるが、
+     車体の後ろがその交差点に残っている車（spillback）が、歩行者の横断歩道に関わり、歩行者が止まり始めた
+     時刻以前から終了時刻まで続けて速さ0なら、spillback_blocked_terminal_pedestrians として数え、無効に
+     しない。4 の一覧と件数は変えない。4 で足りる run の判定は、この規則に左右されない。
 Every other condition, tolerance and check name is v1's.
 """
 from collections import Counter, defaultdict
@@ -103,6 +107,7 @@ def audit_actor_stream(folder, manifest, cfg, events):
     ever_valid = set()
     v7_pedestrian_gate = squeeze_contract_present(manifest)
     terminal_gate = TerminalPedestrianGate(manifest['step_sec'], manifest['end_sec'])  # V2: 4
+    spillback_gate = SpillbackGate(manifest['step_sec'], manifest['end_sec'])  # V2: 5
     current_stops, longest_stops = {}, {}
     cursor, last_time, frame_actors, frame_members, actor_rows = 0, -1, set(), set(), 0
     for row in stream_rows(folder / 'actor_observations.csv.gz'):
@@ -197,6 +202,7 @@ def audit_actor_stream(folder, manifest, cfg, events):
         elif actor in vehicles and kind == vehicles[actor]['kind']:
             if v7_pedestrian_gate:
                 terminal_gate.observe_vehicle(actor, edge, speed, state, now)  # V2: 4
+                spillback_gate.observe_vehicle(actor, edge, speed, state, now, row)  # V2: 5
             if not math.isfinite(float(row['decel_mps2'])) or float(row['decel_mps2']) <= 0:
                 fail('actor_observation_state', [now, actor, 'invalid_deceleration'])
             emergency = float(row.get('emergency_decel_mps2', 'nan'))
@@ -244,6 +250,13 @@ def audit_actor_stream(folder, manifest, cfg, events):
         last_actor[actor] = row
     # V2: 4 -- 塞ぐ車のいない終了時停止だけを、v1 と同じ名前・同じ中身で無効にする。
     blocked_pedestrians, unblocked_pedestrians = terminal_gate.classify()
+    spillback_pedestrians = []
+    if unblocked_pedestrians:  # V2: 5 -- 4 で塞ぐ車が見つからない歩行者だけ。
+        topology = spillback_topology(ET.parse(inputs / 'bounded.net.xml').getroot())
+        lengths = vehicle_type_lengths(ET.parse(folder / 'types.rou.xml').getroot())
+        vehicle_lengths = {vid: lengths.get(trip.get('vType')) for vid, trip in trips.items()}
+        spillback_pedestrians, unblocked_pedestrians = spillback_gate.classify(
+            unblocked_pedestrians, terminal_gate.terminal_stops, routes, vehicle_lengths, topology)
     for stop in unblocked_pedestrians:
         fail('no_terminal_internal_pedestrian_stop', [stop['actor_id'], stop['edge'], manifest['end_sec']])
     for actor, start in starts.items():
@@ -309,6 +322,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
             {'actor_id': actor, **stop} for actor, stop in ranked[:10]]
         pedestrian_report['gridlock_blocked_terminal_pedestrians'] = blocked_pedestrians  # V2: 4
         pedestrian_report['gridlock_blocked_terminal_pedestrian_count'] = len(blocked_pedestrians)
+        pedestrian_report['spillback_blocked_terminal_pedestrians'] = spillback_pedestrians  # V2: 5
+        pedestrian_report['spillback_blocked_terminal_pedestrian_count'] = len(spillback_pedestrians)
     return {'status': 'PASS' if not errors else 'INVALID', 'checks': {k: not errors[k] for k in names},
             **pedestrian_report, 'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
             'actor_count': len(counts), 'vkt': vkt, 'removal_observations': removal_observations,
@@ -395,3 +410,159 @@ class TerminalPedestrianGate:
                             'stop_start_sec': stop['first_sec'], 'stop_duration_sec': stop['duration_sec'],
                             'blocking_vehicle_ids': list(blockers), 'blocking_vehicle_stop_start_sec': blockers})
         return blocked, unblocked
+
+
+def vehicle_type_lengths(root):
+    """V2: 5 -- run の types.rou.xml にある車種ごとの車長。"""
+    return {t.get('id'): float(t.get('length')) for t in root.iter('vType') if t.get('length') is not None}
+
+
+def spillback_topology(root):
+    """V2: 5 -- 車体をさかのぼるのに要る道路網の情報。
+
+    chains[(手前の辺, 先の辺)] は、交差点の内部の長さ（車線の組ごとの値のうち最大）。長い方で引くので、
+    車体が手前まで届くという判断は厳しい側になる。crossings_at は、歩行域につながる横断歩道。
+    """
+    lane_lengths, edge_lengths, edge_from, crossing_edges = {}, {}, {}, {}
+    for edge in root.findall('edge'):
+        name = edge.get('id')
+        for lane in edge.findall('lane'):
+            lane_lengths[lane.get('id')] = float(lane.get('length'))
+        if edge.get('function') == 'crossing':
+            crossing_edges[name] = frozenset(edge.get('crossingEdges', '').split())
+        elif not name.startswith(':'):
+            edge_from[name] = edge.get('from')
+            edge_lengths[name] = max(float(lane.get('length')) for lane in edge.findall('lane'))
+    following, entries, crossings_at = defaultdict(set), [], defaultdict(set)
+    for link in root.findall('connection'):
+        source, target, via = link.get('from'), link.get('to'), link.get('via')
+        if source in crossing_edges or target in crossing_edges:
+            for crossing, other in ((source, target), (target, source)):
+                if crossing in crossing_edges:
+                    crossings_at[other].add(crossing)
+        elif via and source.startswith(':'):
+            following[f"{source}_{link.get('fromLane')}"].add(via)
+        elif via:
+            entries.append((source, target, via))
+
+    def chain(lane, seen=()):
+        if lane in seen:
+            raise ValueError('Cyclic internal lanes: ' + lane)
+        return lane_lengths[lane] + max((chain(n, (*seen, lane)) for n in following.get(lane, ())), default=0.)
+    chains = {}
+    for source, target, via in entries:
+        chains[source, target] = max(chains.get((source, target), 0.), chain(via))
+    return dict(lane_lengths=lane_lengths, edge_lengths=edge_lengths, edge_from=edge_from, chains=chains,
+                crossing_edges=crossing_edges, crossings_at={k: frozenset(v) for k, v in crossings_at.items()})
+
+
+def upstream_position(routes, version, index, edge):
+    """V2: 5 -- 経路上で edge の1つ手前の (経路の版, 番号, 辺)。分からなければ None。
+
+    経路の変更のあとは今の辺が先頭になるので、先頭にいるときは1つ前の版で同じ辺の手前を探す。
+    同じ辺が何度も出て手前の辺が1つに決まらないときは、決めない。
+    """
+    if index > 0:
+        return version, index - 1, routes[version][index - 1]
+    for older in sorted((v for v in routes if v < version), reverse=True):
+        places = [i for i, name in enumerate(routes[older]) if name == edge]
+        if not places:
+            return None
+        before = {routes[older][i - 1] if i else None for i in places}
+        if len(before) != 1:
+            return None
+        if before != {None}:
+            return older, places[-1] - 1, before.pop()
+    return None
+
+
+def body_in_junctions(row, length, routes, topology):
+    """V2: 5 -- 前端が row の位置にある車の車体が残っている交差点の一覧（前端のいる交差点は除く）。
+
+    前端から車長だけ経路をさかのぼる。続きが分からないところで止める（届くとは言わない）。
+    """
+    edge, front = row['road_id'], float(row['lane_position_m'])
+    if not float(row['distance_m']) >= length:
+        return []  # 発車してから車長の分を走っていない車は、車体のある辺を経路から決められない。
+    version, index = int(row['route_version']), int(row['route_index'])
+    path = routes.get(version, [])
+    if not 0 <= index < len(path):
+        return []
+    remaining = length - front
+    if edge.startswith(':'):
+        # 前端が次の交差点の中：手前の辺の終わりまで戻る（route_index は手前の辺を指す）。
+        inner = topology['chains'].get((path[index], path[index + 1])) if index + 1 < len(path) else None
+        lane = topology['lane_lengths'].get(row['lane_id'])
+        if inner is None or lane is None:
+            return []
+        edge = path[index]
+        remaining -= max(0., inner - lane) + topology['edge_lengths'][edge]
+    elif path[index] != edge:
+        return []
+    found = []
+    while remaining > 0 and edge in topology['edge_from']:
+        previous = upstream_position(routes, version, index, edge)
+        entry = previous[2] if previous else None
+        inner = topology['chains'].get((entry, edge)) if entry else None
+        if inner is None:
+            break  # どの内部の辺を通ったか分からない。
+        found.append(dict(junction_id=topology['edge_from'][edge], exit_edge=edge, entry_edge=entry,
+                          inside_m=round(min(remaining, inner), 2), reaches_entry_edge=remaining > inner))
+        version, index, edge = previous
+        remaining -= inner + topology['edge_lengths'][edge]
+    return found
+
+
+class SpillbackGate:
+    """V2: 5（技術追補3）-- 交差点の先で止まり、車体の後ろが交差点に残った車に塞がれた歩行者を見つける。
+
+    TerminalPedestrianGate が塞ぐ車を見つけられなかった歩行者だけに使う。時刻の条件は同じ：歩行者が
+    止まり始めた時刻以前から終了時刻まで、同じ辺で速さ0が1歩も途切れない。
+    """
+
+    def __init__(self, step_sec, end_sec):
+        self.step_sec, self.end_sec = step_sec, end_sec
+        self.vehicle_stops = {}
+
+    def observe_vehicle(self, vehicle_id, edge, speed, observation_kind, now, row):
+        if observation_kind != 'onroad' or speed != 0:
+            self.vehicle_stops.pop(vehicle_id, None)
+            return
+        stop = self.vehicle_stops.get(vehicle_id)
+        if stop and stop['edge'] == edge and stop['last_sec'] + self.step_sec == now:
+            stop['last_sec'], stop['row'] = now, row
+        else:
+            self.vehicle_stops[vehicle_id] = {'edge': edge, 'first_sec': now, 'last_sec': now, 'row': row}
+
+    def classify(self, unblocked, terminal_stops, routes, vehicle_lengths, topology):
+        """(はみ出した車に塞がれた歩行者, 残りの歩行者)。順は unblocked のまま。"""
+        stops = {(s['actor_id'], s['edge']): s['stop'] for s in terminal_stops}
+        by_junction = defaultdict(list)
+        for vid, stop in sorted(self.vehicle_stops.items()):
+            length = vehicle_lengths.get(vid)
+            if stop['last_sec'] != self.end_sec or length is None:
+                continue
+            for part in body_in_junctions(stop['row'], length, routes.get(vid, {}), topology):
+                by_junction[part['junction_id']].append((vid, length, stop, part))
+        blocked, remaining = [], []
+        for item in unblocked:
+            edge, stop = item['edge'], stops[item['actor_id'], item['edge']]
+            junction = junction_of_internal_edge(edge)
+            own = ({edge} if edge in topology['crossing_edges'] else topology['crossings_at'].get(edge, frozenset()))
+            vehicles = []
+            for vid, length, vehicle_stop, part in by_junction.get(junction, ()):
+                if vehicle_stop['first_sec'] > stop['first_sec']:
+                    continue
+                body_edges = {part['exit_edge']} | ({part['entry_edge']} if part['reaches_entry_edge'] else set())
+                crossings = sorted(c for c in own if topology['crossing_edges'][c] & body_edges)
+                if crossings:
+                    vehicles.append(dict(vehicle_id=vid, length_m=length, front_edge=vehicle_stop['edge'],
+                                         front_position_m=float(vehicle_stop['row']['lane_position_m']),
+                                         stop_start_sec=vehicle_stop['first_sec'], crossings=crossings, **part))
+            if vehicles:
+                blocked.append(dict(actor_id=item['actor_id'], edge=edge, junction_id=junction,
+                                    stop_start_sec=stop['first_sec'], stop_duration_sec=stop['duration_sec'],
+                                    blocking_vehicles=vehicles))
+            else:
+                remaining.append(item)
+        return blocked, remaining

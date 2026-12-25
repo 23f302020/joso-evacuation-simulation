@@ -60,6 +60,15 @@ class CompareTests(unittest.TestCase):
         new = self.new_report(extra=1)
         self.assertIn('added: extra', precheck.compare(report(), new)['problems'])
 
+    def test_amendment3_fields_are_allowed_only_when_empty(self):
+        old = report(actor_stream={'status': 'PASS'})
+        actor = {'status': 'PASS', 'spillback_blocked_terminal_pedestrians': [],
+                 'spillback_blocked_terminal_pedestrian_count': 0}
+        self.assertEqual(precheck.compare(old, self.new_report(actor_stream=actor, revalidation={'x': 1}))['problems'], [])
+        actor = dict(actor, spillback_blocked_terminal_pedestrian_count=1)
+        self.assertEqual(precheck.compare(old, self.new_report(actor_stream=actor))['problems'],
+                         ['not empty: actor_stream.spillback_blocked_terminal_pedestrian_count'])
+
     def test_superseded_comparison_form_change_is_reported(self):
         old = report(superseded_comparison={'run_id': 'v001', 'ok': True})
         new = self.new_report(superseded_comparison=[{'run_id': 'v001', 'ok': True}])

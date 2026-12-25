@@ -11,7 +11,7 @@ from scripts.jdrt_v2_inputs import ROOT, WORKSPACE
 from scripts.jdrt_v2_policy import execution_window
 from scripts.jdrt_v2_runtime import REHEARSAL_ROOT, run_folder
 from scripts.jdrt_v2_validate import (RESULTS, apply_superseded_comparison, core_adoption, find_v1_reference,
-                                     legacy_comparison_mode)
+                                     legacy_comparison_mode, ready_and_registration_current)
 from scripts.jdrt_realtime_choice_inputs import sha
 
 
@@ -77,6 +77,26 @@ class AdoptionTests(unittest.TestCase):
         decision['legacy_core_v1_comparison']['value'] = 'something_else'
         with self.assertRaises(ValueError):
             legacy_comparison_mode(decision, legacy)
+
+
+class ReadyIdentityTests(unittest.TestCase):
+    def archived(self, ready, formal):
+        return ({'preflight_ready.json': ready, 'formal_registration.json': formal},
+                {'preflight_ready_sha256': ready, 'formal_registration_sha256': formal})
+
+    def test_a_stored_run_needs_the_registered_ready_and_a_new_run_the_current_one(self):
+        context = dict(ready_verified=True, ready_sha256='new', formal_registration_sha256='newf')
+        again = dict(context, revalidated_run=dict(ready_sha256='old', formal_registration_sha256='oldf'))
+        for name, ctx, identity, expected in (
+                ('new run', context, ('new', 'newf'), True), ('old run, not registered', context, ('old', 'oldf'), False),
+                ('stored run', again, ('old', 'oldf'), True), ('stored run, other start', again, ('x', 'oldf'), False),
+                ('stored run, other registration', again, ('old', 'x'), False),
+                ('no READY now', dict(again, ready_verified=False), ('old', 'oldf'), False)):
+            with self.subTest(name):
+                self.assertIs(ready_and_registration_current(ctx, *self.archived(*identity)), expected)
+        archived, manifest = self.archived('old', 'oldf')
+        self.assertFalse(ready_and_registration_current(again, dict(archived, **{'preflight_ready.json': 'z'}), manifest))
+        self.assertFalse(ready_and_registration_current(dict(ready_verified=True), *self.archived(None, None)))
 
 
 class ReferenceTests(unittest.TestCase):
@@ -295,6 +315,9 @@ class LineEndingTests(unittest.TestCase):
              '04_プログラム/config/jdrt_corrected_dynamic_v2_core.json',
              '05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録.md',
              '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r4.md',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r4.jsonl',
+             '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md',
              '06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json',
              '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md',
              '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md']
@@ -323,6 +346,19 @@ class CoreConfigurationTests(unittest.TestCase):
         self.assertNotEqual(cfg['rehearsal']['protocol'], SERIES)
         self.assertNotEqual(cfg['rehearsal']['registration_id'], SERIES)
         self.assertTrue(preflight.test_source_sha256(ROOT, cfg['unit_test_modules']))
+
+    def test_registration_and_revalidation_hold_for_the_stored_files(self):
+        from scripts import jdrt_v2_core as core
+        from scripts.jdrt_v2_runtime import implementation_shas
+        cfg = core.load_core_config(ROOT)
+        formal = preflight.formal_registration_check(ROOT, cfg['formal_registration'], cfg['series_id'])
+        self.assertEqual(formal['problems'], [])
+        records = [ROOT / name for name in cfg['record_files']]
+        spec = core.revalidation_spec(ROOT, cfg, records, core.superseded_record_sets(ROOT, cfg, records))
+        current = implementation_shas()
+        run = {**current, **spec['differing_files']}
+        self.assertTrue(core.validator_only_change(run, current, spec))
+        self.assertNotEqual(spec['formal_registration_sha256'], formal['sha256'])
         # The user decided both on 2026-12-14 (ledger JD-20261214-v2-three-decisions); the code never chooses them.
         self.assertEqual({k: v['value'] for k, v in cfg['user_decisions'].items()},
                          {'legacy_core_v1_comparison': 'compare_invalid_on_mismatch',

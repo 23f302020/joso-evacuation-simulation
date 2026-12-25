@@ -7,11 +7,12 @@
   "note": "Registers the PAP, the Parameter Registry, the research configuration and the core execution configuration by SHA-256 of the stored bytes (LF, -text). Changing any of them breaks preflight formal_registration_check and needs a new registration. simulation_authorized stays false: a run needs this registration, READY and the user's start instruction.",
   "documents": {
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md": "8530f2b8939a36fff0bb3a86807a73357d9537851eb6b3f40bb2ed34a113d800",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "7dfb86c745d306ff944006e87255356a999cdf5830a3eabeb8c464cd4dd9d3b2",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "8051a80aa5e46b9ba640cb006f32718267e8baa17b4217a3b13261ce63ab2fbe",
     "04_プログラム/config/jdrt_corrected_dynamic_v2.json": "0f3c5c8b155d07f9533de85d9bbd6bc3953d5e6090abae9d93b942b0032aabdc",
-    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "cacb6878f4aa98a75d1c0a2dbffdf6006db89d32a74d65ff22654767fd9c222f",
+    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "901a02f395bb691f4ad0690e91de1f64651d8a6a9f7ce4b3881849250fe3379d",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補1_渋滞で塞がれた歩行者_20261216.md": "0c0b528a82ae0d2e00c3f9c70422eb457a28b017c69418e85277d8b9b6ae92bb",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補2_SUMO警告の分類_20261223.md": "49f147e71c3b8489dfe8eb2e91194a4c762f0a40dbaedf4231ebb3c5db7c6b04"
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補2_SUMO警告の分類_20261223.md": "49f147e71c3b8489dfe8eb2e91194a4c762f0a40dbaedf4231ebb3c5db7c6b04",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md": "0b6aaecdbf04eeef361fac96275fcfbfc71de44cd5342977d49a95fc94475b25"
   },
   "amendments": [
     {
@@ -25,6 +26,12 @@
       "registered": "2026-12-23",
       "decision": "user 2026-12-23: そんなに時間がなく限られてるから早く正確な方法をとりたい (ledger JD-20261223-v2-c024-native-walk-warning, JD-20261223-v2-amendment2-go)",
       "note": "Post-hoc technical change after cell 24 (v2s1216c024 INVALID, 4 unclassified walking-stage constructor warnings): the validator classifies native warnings by all three v1 rules (braking, skip/abort-stop, walking-stage constructor with the multiset check); actor audit speed-up with the same result; new record files (r3); the r2 files become the second superseded record set; a rerun is compared byte for byte with every superseded run of its cell. Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"3c83ca047e685e2fe44e315385d731914a98def0294359877fb5a181059ef5be\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"037577f7bb75ad90b0cc91a06936aa341b98e82a0eb0ffcdc85f84ad75bdeec0\"}"
+    },
+    {
+      "id": "technical_amendment_3",
+      "registered": "2026-12-25",
+      "decision": "user 2026-12-25: おすすめですすめる / 並行で進められたら尚いいね (ledger JD-20261225-v2-c052-spillback-stop)",
+      "note": "Post-hoc technical change after cell 52 (v2s1223c052 INVALID, 8 terminal pedestrians): actor audit V2 difference 5 (terminal pedestrians blocked by a spilled-back vehicle, applied only where difference 4 finds no vehicle); the 51 cells of r3 and cell 52 are validated again from their stored output instead of rerun (registered validator-side files only, equal reports required, run implementation SHA kept, validator SHA recorded separately); new record files (r4). Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"7dfb86c745d306ff944006e87255356a999cdf5830a3eabeb8c464cd4dd9d3b2\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"cacb6878f4aa98a75d1c0a2dbffdf6006db89d32a74d65ff22654767fd9c222f\"}"
     }
   ]
 }
