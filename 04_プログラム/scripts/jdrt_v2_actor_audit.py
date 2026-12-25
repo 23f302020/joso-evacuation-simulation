@@ -255,8 +255,9 @@ def audit_actor_stream(folder, manifest, cfg, events):
         topology = spillback_topology(ET.parse(inputs / 'bounded.net.xml').getroot())
         lengths = vehicle_type_lengths(ET.parse(folder / 'types.rou.xml').getroot())
         vehicle_lengths = {vid: lengths.get(trip.get('vType')) for vid, trip in trips.items()}
+        depart_lanes = {vid: trip.get('departLane') for vid, trip in trips.items()}
         spillback_pedestrians, unblocked_pedestrians = spillback_gate.classify(
-            unblocked_pedestrians, terminal_gate.terminal_stops, routes, vehicle_lengths, topology)
+            unblocked_pedestrians, terminal_gate.terminal_stops, routes, vehicle_lengths, topology, depart_lanes)
     for stop in unblocked_pedestrians:
         fail('no_terminal_internal_pedestrian_stop', [stop['actor_id'], stop['edge'], manifest['end_sec']])
     for actor, start in starts.items():
@@ -422,6 +423,9 @@ def spillback_topology(root):
 
     chains[(手前の辺, 先の辺)] は、交差点の内部の長さ（車線の組ごとの値のうち最大）。長い方で引くので、
     車体が手前まで届くという判断は厳しい側になる。crossings_at は、歩行域につながる横断歩道。
+    departure_inner[車線] は、その車線の始まりで発車した車の後ろが載る内部の車線の長さ（候補のうち最小）。
+    SUMO は入ってくる内部の車線から1本を選び、それが転回なら後ろを載せない（MSVehicle::computeFurtherLanes）。
+    どれを選ぶかは写さず、転回の接続が1本も無い車線だけを入れる。
     """
     lane_lengths, edge_lengths, edge_from, crossing_edges = {}, {}, {}, {}
     for edge in root.findall('edge'):
@@ -434,6 +438,7 @@ def spillback_topology(root):
             edge_from[name] = edge.get('from')
             edge_lengths[name] = max(float(lane.get('length')) for lane in edge.findall('lane'))
     following, entries, crossings_at = defaultdict(set), [], defaultdict(set)
+    arriving = defaultdict(set)
     for link in root.findall('connection'):
         source, target, via = link.get('from'), link.get('to'), link.get('via')
         if source in crossing_edges or target in crossing_edges:
@@ -444,6 +449,7 @@ def spillback_topology(root):
             following[f"{source}_{link.get('fromLane')}"].add(via)
         elif via:
             entries.append((source, target, via))
+            arriving[f"{target}_{link.get('toLane')}"].add((link.get('dir'), via))
 
     def chain(lane, seen=()):
         if lane in seen:
@@ -452,7 +458,9 @@ def spillback_topology(root):
     chains = {}
     for source, target, via in entries:
         chains[source, target] = max(chains.get((source, target), 0.), chain(via))
-    return dict(lane_lengths=lane_lengths, edge_lengths=edge_lengths, edge_from=edge_from, chains=chains,
+    departure_inner = {lane: min(lane_lengths[via] for _, via in links) for lane, links in arriving.items()
+                       if all(direction is not None and direction not in 'tT' for direction, _ in links)}
+    return dict(departure_inner=departure_inner, lane_lengths=lane_lengths, edge_lengths=edge_lengths, edge_from=edge_from, chains=chains,
                 crossing_edges=crossing_edges, crossings_at={k: frozenset(v) for k, v in crossings_at.items()})
 
 
@@ -476,14 +484,23 @@ def upstream_position(routes, version, index, edge):
     return None
 
 
-def body_in_junctions(row, length, routes, topology):
+def departed_at(routes, edge, depart_lane):
+    """V2: 5 -- 車が edge から発車し、経路の初めの版で edge を1度しか通らないなら True。"""
+    first = routes.get(min(routes), []) if routes else []
+    return (bool(depart_lane) and depart_lane.rsplit('_', 1)[0] == edge
+            and first[:1] == [edge] and first.count(edge) == 1)
+
+
+def body_in_junctions(row, length, routes, topology, depart_lane=None):
     """V2: 5 -- 前端が row の位置にある車の車体が残っている交差点の一覧（前端のいる交差点は除く）。
 
     前端から車長だけ経路をさかのぼる。続きが分からないところで止める（届くとは言わない）。
+    発車した辺まで戻っても車体が余るときは、SUMO はその辺の手前の交差点に後ろを載せる。通った辺は無いので
+    entry_edge は None とし、その先へはさかのぼらない。
     """
-    edge, front = row['road_id'], float(row['lane_position_m'])
-    if not float(row['distance_m']) >= length:
-        return []  # 発車してから車長の分を走っていない車は、車体のある辺を経路から決められない。
+    edge, front, travelled = row['road_id'], float(row['lane_position_m']), float(row['distance_m'])
+    if not travelled >= 0:
+        return []
     version, index = int(row['route_version']), int(row['route_index'])
     path = routes.get(version, [])
     if not 0 <= index < len(path):
@@ -502,6 +519,12 @@ def body_in_junctions(row, length, routes, topology):
     found = []
     while remaining > 0 and edge in topology['edge_from']:
         previous = upstream_position(routes, version, index, edge)
+        if previous is None and travelled < length and departed_at(routes, edge, depart_lane):
+            inner = topology['departure_inner'].get(depart_lane)
+            if inner is not None:
+                found.append(dict(junction_id=topology['edge_from'][edge], exit_edge=edge, entry_edge=None,
+                                  inside_m=round(min(remaining, inner), 2), reaches_entry_edge=False))
+            break
         entry = previous[2] if previous else None
         inner = topology['chains'].get((entry, edge)) if entry else None
         if inner is None:
@@ -534,7 +557,7 @@ class SpillbackGate:
         else:
             self.vehicle_stops[vehicle_id] = {'edge': edge, 'first_sec': now, 'last_sec': now, 'row': row}
 
-    def classify(self, unblocked, terminal_stops, routes, vehicle_lengths, topology):
+    def classify(self, unblocked, terminal_stops, routes, vehicle_lengths, topology, depart_lanes):
         """(はみ出した車に塞がれた歩行者, 残りの歩行者)。順は unblocked のまま。"""
         stops = {(s['actor_id'], s['edge']): s['stop'] for s in terminal_stops}
         by_junction = defaultdict(list)
@@ -542,7 +565,8 @@ class SpillbackGate:
             length = vehicle_lengths.get(vid)
             if stop['last_sec'] != self.end_sec or length is None:
                 continue
-            for part in body_in_junctions(stop['row'], length, routes.get(vid, {}), topology):
+            for part in body_in_junctions(stop['row'], length, routes.get(vid, {}), topology,
+                                          depart_lanes.get(vid)):
                 by_junction[part['junction_id']].append((vid, length, stop, part))
         blocked, remaining = [], []
         for item in unblocked:

@@ -224,8 +224,8 @@ SPILLBACK_NET = ET.fromstring("""<net>
 <edge id="A" from="I" to="J"><lane id="A_0" length="100"/></edge>
 <edge id="B" from="J" to="K"><lane id="B_0" length="6"/></edge>
 <edge id="C" from="K" to="L"><lane id="C_0" length="50"/></edge>
-<connection from="A" to="B" fromLane="0" toLane="0" via=":J_0_0"/>
-<connection from="B" to="C" fromLane="0" toLane="0" via=":K_0_0"/>
+<connection from="A" to="B" fromLane="0" toLane="0" via=":J_0_0" dir="s"/>
+<connection from="B" to="C" fromLane="0" toLane="0" via=":K_0_0" dir="r"/>
 <connection from=":J_0" to="B" fromLane="0" toLane="0"/>
 <connection from=":K_0" to="C" fromLane="0" toLane="0" via=":K_1_0"/>
 <connection from=":K_1" to="C" fromLane="0" toLane="0"/>
@@ -246,12 +246,13 @@ class SpillbackBlockedPedestrian(unittest.TestCase):
         return dict(road_id=edge, lane_id=lane or edge + '_0', lane_position_m=str(position), distance_m=str(distance),
                     route_index=str(index), route_version=str(version))
 
-    def body(self, length, routes=None, **row):
+    def body(self, length, routes=None, depart=None, topology=None, **row):
         return [(b['junction_id'], b['exit_edge'], b['entry_edge'], b['inside_m'], b['reaches_entry_edge'])
-                for b in body_in_junctions(self.row(**row), length, routes or {0: ['A', 'B', 'C']}, self.topology)]
+                for b in body_in_junctions(self.row(**row), length, routes or {0: ['A', 'B', 'C']},
+                                           topology or self.topology, depart)]
 
     def classify(self, first=2., last=None, speed=0., pedestrian_edge=':J_w0', length=12., routes=None,
-                 state='onroad', skip=(), **row):
+                 state='onroad', skip=(), depart=None, **row):
         """車1台は first から last まで毎秒止まる。歩行者は 6 秒から終了時刻まで止まる。"""
         gate, last = SpillbackGate(self.STEP, self.END), self.END if last is None else last
         for now in range(int(first), int(last) + 1):
@@ -259,7 +260,8 @@ class SpillbackBlockedPedestrian(unittest.TestCase):
                 gate.observe_vehicle('bg', row.get('edge', 'B'), speed, state, float(now), self.row(**row))
         stops = [dict(actor_id='p', edge=pedestrian_edge, stop=dict(first_sec=6., duration_sec=5.))]
         return gate.classify([dict(actor_id='p', edge=pedestrian_edge)], stops,
-                             {'bg': routes or {0: ['A', 'B', 'C']}}, {'bg': length}, self.topology)
+                             {'bg': routes or {0: ['A', 'B', 'C']}}, {'bg': length}, self.topology,
+                             {'bg': depart})
 
     def test_topology_reads_chains_and_linked_crossings(self):
         self.assertEqual(self.topology['chains'], {('A', 'B'): 8., ('B', 'C'): 7.})
@@ -296,8 +298,39 @@ class SpillbackBlockedPedestrian(unittest.TestCase):
                 self.assertEqual(self.body(12., version=1, index=0, routes=routes), [])
         self.assertEqual(self.body(12., routes={0: ['X', 'B', 'C']}), [])     # つながりのない手前の辺
         self.assertEqual(self.body(12., routes={0: ['A', 'C']}), [])           # 行と経路が合わない
-        self.assertEqual(self.body(12., distance=11.9), [])                    # 車長の分を走っていない
         self.assertEqual(self.body(12., distance='nan'), [])
+
+    def test_vehicle_that_departed_on_the_edge_lies_in_the_junction_behind_it(self):
+        # c052 の形：B から発車し、車長の分を走っていない。後ろは手前の交差点 J に載る。
+        here = dict(depart='B_0', routes={0: ['B', 'C']}, index=0, distance=2.9)
+        self.assertEqual(self.body(12., position=5., **here), [('J', 'B', None, 7., False)])
+        self.assertEqual(self.body(12., position=1., **here), [('J', 'B', None, 8., False)])   # A までは言わない
+        self.assertEqual(self.body(5., position=5., **here), [])
+        rerouted = dict(here, routes={0: ['B', 'D'], 1: ['B', 'C']}, version=1)
+        self.assertEqual(self.body(12., position=5., **rerouted), [('J', 'B', None, 7., False)])
+        # B から発車して C へ進んだ車：K を通り、B を越えて J に 1 m 残る。
+        self.assertEqual(self.body(15., edge='C', position=1., **dict(here, index=1, distance=9.)),
+                         [('K', 'C', 'B', 7., True), ('J', 'B', None, 1., False)])
+        blocked, _ = self.classify(**dict(here, position=2.))
+        self.assertEqual([v['crossings'] for v in blocked[0]['blocking_vehicles']], [[':J_c0']])
+        self.assertEqual(self.classify(pedestrian_edge=':J_w1', **dict(here, position=2.))[0], [])  # 手前側の横断歩道
+
+    def test_departure_is_not_assumed(self):
+        here = dict(depart='B_0', routes={0: ['B', 'C']}, index=0, distance=2.9, position=5.)
+        for name, change in {'unknown_lane': dict(depart=None), 'other_edge': dict(depart='A_0'),
+                             'came_back': dict(routes={0: ['B', 'C', 'B']}), 'travelled': dict(distance=12.),
+                             'no_distance': dict(distance='nan'), 'unknown_incoming': dict(depart='B_1')}.items():
+            with self.subTest(name):
+                self.assertEqual(self.body(12., **dict(here, **change)), [])
+
+    def test_departure_lane_with_a_turnaround_is_left_out(self):
+        text = ET.tostring(SPILLBACK_NET, encoding='unicode')
+        turn = '<connection from="X" to="B" fromLane="0" toLane="0" via=":J_0_0" dir="{}"/></net>'
+        here = dict(depart='B_0', routes={0: ['B', 'C']}, index=0, distance=2.9, position=5.)
+        for direction, found in (('l', 1), ('t', 0), ('T', 0)):
+            topology = spillback_topology(ET.fromstring(text.replace('</net>', turn.format(direction))))
+            with self.subTest(direction):
+                self.assertEqual(len(self.body(12., topology=topology, **here)), found)
 
     def test_spilled_vehicle_blocks_the_pedestrian_at_its_crossing(self):
         blocked, remaining = self.classify()
