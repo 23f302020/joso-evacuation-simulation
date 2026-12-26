@@ -118,7 +118,9 @@ class CheckTests(unittest.TestCase):
                 checks = {'current_implementation': False, 'native_and_subscription_gates': True,
                           'walk_constructor_warning_multiset': True}
                 return {'status': 'INVALID', 'run_id': run_id, 'checks': checks,
-                        'native_log': {'classified': [1, 2, 3, 4], 'unclassified': []}}
+                        'native_log': {'classified': [{'raw': 'a'}, {'raw': 'b'}, {'raw': 'c'}, {
+                            'raw': 'd', 'classification': 'emergency_stop_caused_by_closure', 'closed_edge': 'e',
+                            'overshoot_m': 1.3, 'after_stop': 'background_reroute'}], 'unclassified': []}}
 
         self.core = types.SimpleNamespace(
             load_core_config=lambda root: {'record_files': ['rec/a.md', 'rec/a.jsonl']},
@@ -141,6 +143,8 @@ class CheckTests(unittest.TestCase):
         self.assertEqual((result['failed_checks'], result['failed_checks_besides_identity']),
                          (['current_implementation'], []))
         self.assertEqual(result['native_classified'], 4)
+        self.assertEqual(result['closure_stops'], [{'raw': 'd', 'closed_edge': 'e', 'overshoot_m': 1.3,
+                                                    'after_stop': 'background_reroute'}])
         after = set(p.relative_to(self.root) for p in self.root.rglob('*'))
         self.assertEqual(after - before, {Path('out'), Path('out/c024_new.json')})
         self.assertEqual(json.loads(output.read_text(encoding='utf-8'))['run_id'], 'v2s1216c024')

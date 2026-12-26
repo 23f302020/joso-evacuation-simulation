@@ -7,13 +7,14 @@
   "note": "Registers the PAP, the Parameter Registry, the research configuration and the core execution configuration by SHA-256 of the stored bytes (LF, -text). Changing any of them breaks preflight formal_registration_check and needs a new registration. simulation_authorized stays false: a run needs this registration, READY and the user's start instruction.",
   "documents": {
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md": "8530f2b8939a36fff0bb3a86807a73357d9537851eb6b3f40bb2ed34a113d800",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "a5f4ef8457f4938f91e139a7f2151696bee0060c2a65b491f74c5a74045ae01f",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "a2bf70efa43d373f743da243b165f900a5e91bcb3ab002cfb6772f9dd3d57cf9",
     "04_プログラム/config/jdrt_corrected_dynamic_v2.json": "0f3c5c8b155d07f9533de85d9bbd6bc3953d5e6090abae9d93b942b0032aabdc",
-    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "32e84ecf84aa3c8c5b0e94de39f084c5c80055177bf4fe7c3f29ae8c2dd9eb45",
+    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "b6c6bcc62ef6c844a2bfbf055d66ef211001203fd3c9d6b17d2c4c71573ce6d4",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補1_渋滞で塞がれた歩行者_20261216.md": "0c0b528a82ae0d2e00c3f9c70422eb457a28b017c69418e85277d8b9b6ae92bb",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補2_SUMO警告の分類_20261223.md": "49f147e71c3b8489dfe8eb2e91194a4c762f0a40dbaedf4231ebb3c5db7c6b04",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md": "96a1cb4d3c0615a764b45518d9ff739289aedfa6071bd763a03d01d200471203",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補4_塞ぐ車の入れ替わり_20261226.md": "1a631dee1ff72b4a46e2fbefe8e22995067b054226661942e9e23b536dcdd20e"
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補4_塞ぐ車の入れ替わり_20261226.md": "1a631dee1ff72b4a46e2fbefe8e22995067b054226661942e9e23b536dcdd20e",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補5_通行止めによる強制停止_20261227.md": "9e0882ccaf26befec9aa419d636fe74d5b94c03fd047484ffc5379c36705db94"
   },
   "amendments": [
     {
@@ -45,6 +46,12 @@
       "registered": "2026-12-26",
       "decision": "dev PC 2026-12-26, within the user decision of 2026-12-25 (おすすめですすめる) and the standing instruction to record decisions and proceed; no separate user approval (ledger JD-20261226-v2-c059-succession-stop)",
       "note": "Post-hoc technical change after cell 59 (v2s1226c059 INVALID, 1 terminal pedestrian): actor audit V2 difference 6 (terminal pedestrians whose crossing stayed occupied by vehicles that replaced one another, applied only where differences 4 and 5 find no vehicle; the allowed vehicle-free time follows the SUMO entry condition); the 58 cells of r4 and cell 59, which carry two earlier implementation versions, are validated again from their stored output instead of rerun; new record files (r5). Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"14878dcf8fd60c1a158f7a6c492187b2473486332d562704599a1474e52d94d7\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"901a02f395bb691f4ad0690e91de1f64651d8a6a9f7ce4b3881849250fe3379d\"}"
+    },
+    {
+      "id": "technical_amendment_5",
+      "registered": "2026-12-27",
+      "decision": "2026-12-27 user: おすすめで (ledger JD-20261227-v2-amendment5-go)",
+      "note": "Post-hoc technical change after cell 72 (v2s1226d072 INVALID, one emergency stop of a background car). It lifts a written prohibition for one case: native_emergency_stop: not_newly_accepted no longer covers an emergency stop that the records show to be caused by the closure of the vehicle's next edge at that time (all conditions of section 2-2 of the amendment). The contract text in the configuration and the run manifests is unchanged. The 71 cells of r5 and cell 72, which carry three earlier implementation versions, are validated again from their stored output instead of rerun; new record files (r6). Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"a5f4ef8457f4938f91e139a7f2151696bee0060c2a65b491f74c5a74045ae01f\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"32e84ecf84aa3c8c5b0e94de39f084c5c80055177bf4fe7c3f29ae8c2dd9eb45\"}"
     }
   ]
 }

@@ -8,7 +8,8 @@ from scripts.jdrt_v2_evidence import split_background, start_closed_edges
 from scripts.jdrt_v2_policy import pool_hazard_clear
 from scripts.jdrt_v2_population import check_rebuild, household_size, type3_rates
 from scripts.jdrt_realtime_choice_validate import native_braking_receipt
-from scripts.jdrt_v2_validate import (braking_frame_times, classify_native_log, stop_warning_evidence,
+from scripts.jdrt_v2_validate import (braking_frame_times, classify_closure_stops, classify_native_log,
+                                      lane_network, stop_warning_evidence,
                                       walk_constructor_expectations, walk_constructor_multiset)
 
 
@@ -302,6 +303,144 @@ class WalkConstructorRule(unittest.TestCase):
         self.assertEqual(self.expected(events=[events[0], earlier] + events[1:]), {})
         again = dict(event='walk_reroute', person_id='p1', time_sec=300.0, route=['a', 'b', 'c'])
         self.assertEqual(len(self.expected(events=[events[0], earlier, again] + events[1:])['p1', 'b', '33.03']), 2)
+
+
+
+# Cell 72 (v2s1226d072, C0_seed7): recorded values of the vehicle, reported by the school PC on 2026-12-27.
+STOPPED = 'background_772_2'
+STOP_BRAKING = (f"Warning: Vehicle '{STOPPED}' performs emergency braking on lane ':9000000005960_2_0' "
+                "with decel=9.00, wished=4.50, severity=1.00, time=599.50.")
+STOP_LINE = (f"Warning: Vehicle '{STOPPED}' performs emergency stop at the end of lane '6657#4_1' because there is "
+             "no connection to the next edge (decel=-12.40, offset=1.33), time=599.50.")
+STOP_NETWORK = """<net>
+<edge id=":9000000005960_2" function="internal"><lane id=":9000000005960_2_0" index="0" length="2.26"/></edge>
+<edge id="6657#3"><lane id="6657#3_1" index="1" length="5.00"/></edge>
+<edge id="6657#4"><lane id="6657#4_1" index="1" length="0.20"/></edge>
+<edge id="1458#0"><lane id="1458#0_1" index="1" length="50.00"/></edge>
+<connection from="6657#3" to="6657#4" fromLane="1" toLane="1" via=":9000000005960_2_0" dir="s" state="M"/>
+<connection from="6657#4" to="1458#0" fromLane="1" toLane="1" via=":1429490858_15_0" dir="r" state="m"/>
+<connection from=":9000000005960_2" to="6657#4" fromLane="0" toLane="1" dir="s" state="M"/>
+</net>"""
+
+
+def stop_frames(**changes):
+    """The three frames; `changes` maps '<frame>__<field>' to another value."""
+    rows = [('599.0', '6657#3_1', '1.808', '6.945', '1270.927740146758', '0'),
+            ('599.5', ':9000000005960_2_0', '2.0880026467577766', '7.900525', '1274.878002646758', '0'),
+            ('600.0', '6657#4_1', '0.2', '0.0', '1275.2500000000002', '1')]
+    result = [dict(frame(at, 'background', lane, speed, distance, STOPPED), lane_position_m=position, route_index=index,
+                   route_version='0') for at, lane, position, speed, distance, index in rows]
+    for name, value in changes.items():
+        row, _, field = name.partition('__')
+        result[int(row[1:])][field] = value
+    return result
+
+
+def stop_events(closed='1458#0', closed_at=599.5, mode='passenger', after='reroute', after_at=600.0,
+                new_route=('6657#4', '1460#0'), reason='route_cut'):
+    events = [dict(event='background_departure_requested', time_sec=400.0, vehicle_id=STOPPED,
+                   route=['6657#3', '6657#4', '1458#0', 'x']),
+              dict(event='closure_applied', time_sec=closed_at, edge_id=closed, mode=mode, scheduled_sec=600.0)]
+    if after == 'reroute':
+        events.append(dict(event='background_reroute', time_sec=after_at, vehicle_id=STOPPED, source_edge='6657#4',
+                           route=list(new_route), requested_remaining_route=list(new_route), route_version=1))
+    elif after == 'removed':
+        events.append(dict(event='actor_removed', time_sec=after_at, actor_id=STOPPED, mode='passenger', reason=reason))
+    return events
+
+
+class ClosureStopRule(unittest.TestCase):
+    """Technical amendment 5: an emergency stop passes only when the records show that a closure caused it."""
+
+    def setUp(self):
+        path = Path(tempfile.mkdtemp()) / 'net.xml'
+        path.write_text(STOP_NETWORK, encoding='utf-8')
+        self.network = lane_network(path)
+
+    def classify(self, lines=(STOP_BRAKING, STOP_LINE), frames=None, events=None, settings=SETTINGS, network=None):
+        frames = stop_frames() if frames is None else frames
+        return classify_closure_stops(list(lines), '\n'.join(lines) + '\n', {STOPPED: frames}, 0.5, settings,
+                                      stop_events() if events is None else events, *(network or self.network))
+
+    def test_the_stop_of_cell_72_is_classified_with_its_proof(self):
+        classified, unclassified = self.classify()
+        self.assertEqual(unclassified, [])
+        self.assertEqual([c['raw'] for c in classified], [STOP_BRAKING, STOP_LINE])
+        proof = classified[1]
+        self.assertEqual((proof['classification'], proof['closed_edge'], proof['after_stop'], proof['actor_kind']),
+                         ('emergency_stop_caused_by_closure', '1458#0', 'background_reroute', 'background'))
+        self.assertAlmostEqual(proof['remaining_m'], 0.3719973532, places=9)
+        self.assertAlmostEqual(proof['overshoot_m'], 1.3282651468, places=9)
+        self.assertAlmostEqual(proof['printed_decel_mps2'], -12.400525, places=9)
+        self.assertEqual([row['speed_mps'] for row in proof['evidence']], ['6.945', '7.900525', '0.0'])  # as recorded
+
+    def test_removal_right_after_the_stop_is_the_other_accepted_outcome(self):
+        self.assertEqual(self.classify(events=stop_events(after='removed'))[1], [])
+
+    def test_the_earlier_rules_still_leave_both_lines(self):
+        text = STOP_BRAKING + '\n' + STOP_LINE
+        self.assertEqual(classify_native_log(text, {STOPPED: stop_frames()}, 0.5, SETTINGS, True),
+                         ([], [STOP_BRAKING, STOP_LINE]))
+
+    def test_any_missing_event_evidence_refuses_both_lines(self):
+        other_vehicle = [dict(e, vehicle_id='y') if e['event'] == 'background_reroute' else e for e in stop_events()]
+        for name, events in (
+                ('another edge closed', stop_events(closed='x')), ('closed one step later', stop_events(closed_at=600.0)),
+                ('closed earlier', stop_events(closed_at=599.0)), ('closed for walking', stop_events(mode='pedestrian')),
+                ('closed twice', stop_events() + stop_events(closed_at=300.0)[1:2]), ('no closure', stop_events()[::2]),
+                ('nothing after the stop', stop_events(after=None)), ('late reroute', stop_events(after_at=600.5)),
+                ('reroute into the closure', stop_events(new_route=('6657#4', '1458#0'))),
+                ('reroute of another vehicle', other_vehicle),
+                ('removed for another reason', stop_events(after='removed', reason='initial_or_current_closed')),
+                ('no route', stop_events()[1:])):
+            with self.subTest(name):
+                self.assertEqual(self.classify(events=events), ([], [STOP_BRAKING, STOP_LINE]))
+
+    def test_any_other_motion_refuses_both_lines(self):
+        for name, changes in (
+                ('could have stopped', dict(f1__lane_position_m='0.2')),
+                ('other overshoot', dict(f1__lane_position_m='2.1')), ('other speed', dict(f1__speed_mps='7.92')),
+                ('still moving', dict(f2__speed_mps='0.1')), ('not at the lane end', dict(f2__lane_position_m='0.1')),
+                ('other lane', dict(f2__lane_id='6657#4_2')), ('jumped', dict(f2__distance_m='1276.5782651467581')),
+                ('missing frame time', dict(f0__time_sec='598.5')), ('parked', dict(f1__observation_kind='parked')),
+                ('unknown limit', dict(f1__emergency_decel_mps2='')), ('limit changed', dict(f2__emergency_decel_mps2='8.0')),
+                ('route changed', dict(f2__route_version='1')), ('other route position', dict(f2__route_index='2')),
+                ('braking already', dict(f0__speed_mps='12.400525'))):
+            with self.subTest(name):
+                self.assertEqual(self.classify(frames=stop_frames(**changes)), ([], [STOP_BRAKING, STOP_LINE]))
+        self.assertEqual(self.classify(frames=stop_frames()[:2])[0], [])
+        self.assertEqual(self.classify(settings=None)[0], [])
+
+    def test_the_two_lines_must_be_one_unrepeated_pair(self):
+        other = STOP_BRAKING.replace(STOPPED, 'background_1_1')
+        for lines in ([STOP_LINE], [STOP_BRAKING], [STOP_BRAKING, STOP_LINE, STOP_LINE], [other, STOP_LINE],
+                      [STOP_BRAKING, STOP_BRAKING, STOP_LINE], [STOP_BRAKING.replace('599.50', '599.00'), STOP_LINE],
+                      [STOP_BRAKING, STOP_LINE.replace('there is no connection to the next edge', 'of a red traffic light')],
+                      [STOP_BRAKING, STOP_LINE.replace('offset=1.33', 'offset=1.34')],
+                      [STOP_BRAKING, STOP_LINE.replace('decel=-12.40', 'decel=-12.41')],
+                      [STOP_BRAKING.replace('decel=9.00', 'decel=8.99'), STOP_LINE]):
+            with self.subTest(lines=lines):
+                self.assertEqual(self.classify(lines=lines), ([], lines))
+        unknown = 'Warning: something else.'
+        self.assertEqual(self.classify(lines=[unknown, STOP_BRAKING, STOP_LINE])[1], [unknown])
+
+    def test_a_connection_into_a_lane_closed_to_cars_in_the_network_does_not_count(self):
+        for rule in ('disallow="bus passenger"', 'allow="pedestrian"'):
+            path = Path(tempfile.mkdtemp()) / 'net.xml'
+            path.write_text(STOP_NETWORK.replace('<lane id="1458#0_1"', f'<lane id="1458#0_1" {rule}'), encoding='utf-8')
+            self.assertEqual(self.classify(network=lane_network(path)), ([], [STOP_BRAKING, STOP_LINE]))
+
+    def test_the_distance_follows_the_route_through_the_network(self):
+        lengths, links = self.network
+        self.assertEqual(links['6657#3_1'], [(':9000000005960_2_0', '6657#4')])
+        self.assertEqual(self.classify(network=(lengths, {})), ([], [STOP_BRAKING, STOP_LINE]))
+        # The stop lane never led to the closed edge: the closure is not the cause.
+        for other in ([], [(':1429490858_16_0', '1460#0')]):
+            self.assertEqual(self.classify(network=(lengths, {**links, '6657#4_1': other})),
+                             ([], [STOP_BRAKING, STOP_LINE]))
+        # Two lane paths to the same lane end: the distance is not decided.
+        twice = {**links, ':9000000005960_2_0': links[':9000000005960_2_0'] * 2}
+        self.assertEqual(self.classify(network=(lengths, twice))[0], [])
 
 
 if __name__ == '__main__':

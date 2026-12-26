@@ -114,6 +114,9 @@ def summary(report):
             'succession_blocked_pedestrians': actor.get('succession_blocked_terminal_pedestrian_count'),
             'succession': actor.get('succession_blocked_terminal_pedestrians'),
             'unexplained_pedestrians': actor.get('examples', {}).get('no_terminal_internal_pedestrian_stop', []),
+            'closure_stops': [{k: c.get(k) for k in ('raw', 'closed_edge', 'overshoot_m', 'after_stop')}
+                              for c in native.get('classified', [])
+                              if c.get('classification') == 'emergency_stop_caused_by_closure'],  # V2 amendment 5
             'native_classified': len(native.get('classified', [])),
             'native_unclassified': native.get('unclassified', [])}
 

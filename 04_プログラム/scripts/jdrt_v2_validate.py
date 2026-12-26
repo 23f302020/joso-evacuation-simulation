@@ -760,6 +760,15 @@ def validate_run(binding, run_id, purpose, reference=None, *, run_root=None, cor
         checks['known_actor_observations'] and checks['actor_stream'],
         stop_evidence=stop_warning_evidence(events, actor_report['removal_observations']),  # V2 amendment 2
         walk_expected=walk_expected)  # V2 amendment 2
+    # V2 amendment 5: only a run without a collision, a teleport, a missing subscription or a closed entry.
+    if (unclassified and checks['known_actor_observations'] and checks['actor_stream']
+            and checks['closures_and_transitions'] and all(census_state['counts'][key] == 0 for key in (
+                'teleports', 'collisions', 'missing_vehicle_subscriptions', 'missing_person_subscriptions'))
+            and any(re.fullmatch(CLOSURE_STOP_PATTERN, line) for line in unclassified)):
+        stopped, unclassified = classify_closure_stops(
+            unclassified, native_text, braking_frames, step, braking_settings, events,
+            *lane_network(inputs / 'bounded.net.xml'))
+        classified += stopped
     checks['walk_constructor_warning_multiset'] = walk_constructor_multiset(native_text, walk_expected)  # V2 amendment 2
     report['native_log'] = dict(classified=classified, unclassified=unclassified,
                                 braking_settings_bound=braking_settings is not None)
@@ -1111,3 +1120,154 @@ def background_braking_receipt(line, frames, step_sec, settings):
         return None
     return {**receipt, 'evidence': [dict(row) for row in frames], 'actor_kind': BACKGROUND_KIND,
             'scope_extension': 'v2_background_kind_admitted_v1_physics_unchanged'}
+
+
+# V2 amendment 5 (2026-12-27, JD-20261227-v2-c072-emergency-stop): the registered contract says
+# native_emergency_stop: not_newly_accepted. The user lifted it for one case only: a stop that the records
+# show to be caused by the closure of the vehicle's next edge. Every other emergency stop stays INVALID.
+CLOSURE_STOP_PATTERN = (r"Warning: Vehicle '([^']+)' performs emergency stop at the end of lane '([^']+)' "
+                        r"because there is no connection to the next edge "
+                        r"\(decel=(-?[0-9]+\.[0-9]{2}), offset=([0-9]+\.[0-9]{2})\), time=([0-9]+(?:\.[0-9]+)?)\.")
+VEHICLE_ROUTE_EVENTS = ('background_departure_requested', 'private_departure_requested', 'background_reroute',
+                        'private_reroute', 'drt_route', 'cancel_wait_route')
+REROUTE_EVENTS = ('background_reroute', 'private_reroute', 'drt_route')
+
+
+def lane_network(path):
+    """V2 amendment 5: lane lengths, and lane -> [(next lane, next external edge)] of the run's network, only over
+    connections into a lane that the network opens to passenger cars (the class every v2 vehicle has)."""
+    lengths, links, refused = {}, defaultdict(list), set()
+    for _, element in ET.iterparse(path):
+        if element.tag == 'edge':
+            lengths.update({lane.attrib['id']: float(lane.attrib['length']) for lane in element.findall('lane')})
+            refused.update(lane.attrib['id'] for lane in element.findall('lane')
+                           if 'passenger' in lane.attrib.get('disallow', '').split()
+                           or not {'passenger', 'all'} & set(lane.attrib.get('allow', 'all').split()))
+            element.clear()
+        elif element.tag == 'connection':
+            a = element.attrib
+            if a['to'] + '_' + a['toLane'] in refused:
+                continue
+            links[a['from'] + '_' + a['fromLane']].append((a.get('via') or a['to'] + '_' + a['toLane'], a['to']))
+            element.clear()
+    return lengths, dict(links)
+
+
+def distances_to_lane_end(lane, position, index, stop_lane, stop_index, route, lengths, links):
+    """V2 amendment 5: distance from `position` on `lane` to the end of `stop_lane`, over every lane path that
+    follows the route from its edge `index` to its edge `stop_index`."""
+    found, open_paths = [], [(lane, index, lengths[lane] - position, frozenset([lane]))]
+    while open_paths:
+        current, at, distance, seen = open_paths.pop()
+        if current == stop_lane and at == stop_index:
+            found.append(distance)
+            continue
+        if at >= stop_index:
+            continue
+        for following, edge in links.get(current, ()):
+            if edge == route[at + 1] and following not in seen:
+                open_paths.append((following, at if following.startswith(':') else at + 1,
+                                   distance + lengths[following], seen | {following}))
+    return found
+
+
+def closure_stop_receipt(stop_line, braking_line, frames, step_sec, settings, events, lengths, links):
+    """V2 amendment 5: the proof that one emergency stop was caused by a closure, or None.
+
+    SUMO (MSVehicle::executeMove, fa7df22d) moves the vehicle by its reduced speed, finds no connection to the
+    next edge, prints `myAcceleration - mySpeed` and the overshoot, and puts it at the lane end with speed 0.
+    The recorded frame after the step therefore shows the stop, not the braking. The braking warning is checked
+    by the unchanged v1 receipt with the speed and distance SUMO had computed before it stopped the vehicle.
+    """
+    stop, braking = re.fullmatch(CLOSURE_STOP_PATTERN, stop_line), re.fullmatch(NATIVE_BRAKING_PATTERN, braking_line)
+    if stop is None or braking is None or settings is None or len(frames) != 3:
+        return None
+    try:
+        actor, stop_lane, at = stop[1], stop[2], float(stop[5])
+        before, now, after = frames
+        if (braking[1] != actor or float(braking[6]) != at
+                or [float(row['time_sec']) for row in frames] != [at - step_sec, at, at + step_sec]):
+            return None
+        # The route in force during the step, by the version the frame carries; SUMO's index points into it.
+        routes = {int(e.get('route_version', 0)): e['route'] for e in events
+                  if e['event'] in VEHICLE_ROUTE_EVENTS and e['vehicle_id'] == actor and e['time_sec'] <= at}
+        version, index, stop_index = int(now['route_version']), int(now['route_index']), int(after['route_index'])
+        route, stop_edge = routes.get(version), stop_lane.rsplit('_', 1)[0]
+        if (route is None or int(after['route_version']) != version or not 0 <= index <= stop_index < len(route) - 1
+                or route[stop_index] != stop_edge):
+            return None
+        closed_edge = route[stop_index + 1]
+        closures = [e for e in events if e['event'] == 'closure_applied' and e['mode'] == 'passenger'
+                    and e['edge_id'] == closed_edge]
+        if len(closures) != 1 or closures[0]['time_sec'] != at:
+            return None
+        # Before the closure this lane did lead to that edge; otherwise the closure is not what cut the way.
+        if not any(edge == closed_edge for _, edge in links.get(stop_lane, ())):
+            return None
+        # The strongest braking of the vehicle, and what is left to the lane end.
+        speed = float(now['speed_mps'])
+        reduced = speed - float(now['emergency_decel_mps2']) * step_sec
+        move = reduced * step_sec
+        remaining = distances_to_lane_end(now['lane_id'], float(now['lane_position_m']), index, stop_lane, stop_index,
+                                          route, lengths, links)
+        if len(remaining) != 1 or remaining[0] < 0 or not move > remaining[0]:
+            return None
+        remaining = remaining[0]
+        overshoot, printed_decel = move - remaining, (reduced - speed) / step_sec - reduced
+        # Printed with two decimals: strict rounding cells, as in v1's braking receipt.
+        if (not abs(printed_decel - float(stop[3])) < .5 * 10**-2
+                or not abs(overshoot - float(stop[4])) < .5 * 10**-2):
+            return None
+        # Rounding of the recorded doubles only, as in v1's distance check.
+        distance, travelled = float(now['distance_m']), float(after['distance_m'])
+        roundoff = 32 * max(math.ulp(distance), math.ulp(travelled), math.ulp(lengths[stop_lane]))
+        if (after['lane_id'] != stop_lane or float(after['speed_mps']) != 0
+                or abs(float(after['lane_position_m']) - lengths[stop_lane]) > roundoff
+                or not abs(travelled - distance - remaining) <= roundoff):
+            return None
+        unstopped = {**after, 'speed_mps': reduced, 'distance_m': distance + move}
+        receipt = background_braking_receipt(braking_line, [before, now, unstopped], step_sec, settings)
+        if receipt is None:
+            return None
+        # In the control pass right after the stop the vehicle leaves the closed edge out, or is removed.
+        control = at + step_sec
+        handled = [e for e in events if e['time_sec'] == control and (
+            (e['event'] in REROUTE_EVENTS and e['vehicle_id'] == actor and e['source_edge'] == stop_edge
+             and closed_edge not in e['requested_remaining_route'])
+            or (e['event'] == 'actor_removed' and e['actor_id'] == actor and e['mode'] == 'passenger'
+                and e['reason'] == 'route_cut'))]
+        if len(handled) != 1:
+            return None
+        return {'classification': 'emergency_stop_caused_by_closure', 'actor': actor, 'actor_kind': now['kind'],
+                'closed_edge': closed_edge, 'closure': closures[0], 'stop_lane': stop_lane,
+                'remaining_m': remaining, 'move_at_emergency_decel_m': move, 'overshoot_m': overshoot,
+                'printed_decel_mps2': printed_decel, 'after_stop': handled[0]['event'],
+                'evidence': [dict(row) for row in frames], 'braking_consistency': receipt['consistency'],
+                'registered_ban_lifted_by': 'technical_amendment_5'}
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+def classify_closure_stops(unclassified, text, frames_by_actor, step_sec, settings, events, lengths, links):
+    """V2 amendment 5: (classified, unclassified) of the lines the earlier rules left. A stop is accepted only
+    together with the one braking warning of the same vehicle and time; both lines occur once in the log."""
+    counts, pairs = Counter(text.splitlines()), defaultdict(lambda: ([], []))
+    for line in unclassified:
+        for place, pattern, time_group in ((0, CLOSURE_STOP_PATTERN, 5), (1, NATIVE_BRAKING_PATTERN, 6)):
+            match = re.fullmatch(pattern, line)
+            if match:
+                pairs[match[1], float(match[time_group])][place].append(line)
+    accepted = {}
+    for (actor, at), (stops, brakings) in pairs.items():
+        if len(stops) != 1 or len(brakings) != 1 or counts[stops[0]] != 1 or counts[brakings[0]] != 1:
+            continue
+        frames = sorted((r for r in frames_by_actor.get(actor, [])
+                         if float(r['time_sec']) in (at - step_sec, at, at + step_sec)),
+                        key=lambda r: float(r['time_sec']))
+        receipt = closure_stop_receipt(stops[0], brakings[0], frames, step_sec, settings, events, lengths, links)
+        if receipt is not None:
+            accepted[stops[0]] = {'raw': stops[0], **receipt}
+            accepted[brakings[0]] = {'raw': brakings[0], 'classification': 'braking_before_emergency_stop_caused_by_closure',
+                                     'actor': actor, 'stop': stops[0]}
+    return ([accepted[line] for line in unclassified if line in accepted],
+            [line for line in unclassified if line not in accepted])
