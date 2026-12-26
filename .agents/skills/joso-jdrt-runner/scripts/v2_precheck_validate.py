@@ -26,8 +26,9 @@ RUN_ID = r'[A-Za-z0-9_-]{1,40}'
 # Fields that differ by construction between the old report and a report of the new implementation.
 IGNORED_TOP = ('status', 'core_adoption_permitted', 'core_adoption_blockers', 'validation_report')
 IGNORED_CHECKS = ('current_implementation', 'ready_and_registration_current')
-# V2 amendment 3: fields a new report adds; the spillback ones must be empty where the old report had passed.
-SPILLBACK_EMPTY = {'spillback_blocked_terminal_pedestrians': [], 'spillback_blocked_terminal_pedestrian_count': 0}
+# V2 amendments 3 and 4: fields a new report adds; they must be empty where the old report had passed.
+ADDED_EMPTY = {'spillback_blocked_terminal_pedestrians': [], 'spillback_blocked_terminal_pedestrian_count': 0,
+               'succession_blocked_terminal_pedestrians': [], 'succession_blocked_terminal_pedestrian_count': 0}
 AMENDMENT2_CHECKS = ('native_and_subscription_gates', 'walk_constructor_warning_multiset')
 
 
@@ -110,6 +111,9 @@ def summary(report):
                                                      if v is not True and k not in IGNORED_CHECKS),
             'spillback_blocked_pedestrians': actor.get('spillback_blocked_terminal_pedestrian_count'),
             'gridlock_blocked_pedestrians': actor.get('gridlock_blocked_terminal_pedestrian_count'),
+            'succession_blocked_pedestrians': actor.get('succession_blocked_terminal_pedestrian_count'),
+            'succession': actor.get('succession_blocked_terminal_pedestrians'),
+            'unexplained_pedestrians': actor.get('examples', {}).get('no_terminal_internal_pedestrian_stop', []),
             'native_classified': len(native.get('classified', [])),
             'native_unclassified': native.get('unclassified', [])}
 
@@ -142,19 +146,20 @@ def compare(old, new):
     for key in IGNORED_CHECKS:
         old_checks.pop(key, None)
         new_checks.pop(key, None)
+    old.pop('revalidation', None)
     new.pop('revalidation', None)
-    spillback = []
+    not_empty = []
     if isinstance(new.get('actor_stream'), dict):
         new['actor_stream'] = dict(new['actor_stream'])
-        for key, empty in SPILLBACK_EMPTY.items():
+        for key, empty in ADDED_EMPTY.items():
             if key not in old.get('actor_stream', {}) and new['actor_stream'].pop(key, empty) != empty:
-                spillback.append(f'not empty: actor_stream.{key}')
+                not_empty.append(f'not empty: actor_stream.{key}')
     added = sorted(set(new_checks) - set(old_checks))
     problems = [f'removed check: {k}' for k in sorted(set(old_checks) - set(new_checks))]
     problems += [f'added check not true: {k}' for k in added if new_checks[k] is not True]
     problems += [f'check {k}: {old_checks[k]} -> {new_checks[k]}' for k in sorted(set(old_checks) & set(new_checks))
                  if old_checks[k] != new_checks[k]]
-    problems += [f'{kind}: {where}' for kind, where in differences(old, new)] + spillback
+    problems += [f'{kind}: {where}' for kind, where in differences(old, new)] + not_empty
     return {'equal': not problems, 'problems': problems, 'added_checks': added,
             'ignored': {'top': list(IGNORED_TOP), 'checks': list(IGNORED_CHECKS)}}
 

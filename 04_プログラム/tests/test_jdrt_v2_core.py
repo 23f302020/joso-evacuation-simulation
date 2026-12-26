@@ -779,8 +779,12 @@ def revalidation_workspace(root, recorded=2, count=4):
     cfg = {'protocol': 'art', 'registration_id': 'art', 'workspace': 'exp/ws', 'run_id_digits': 3,
            'record_files': ['rec/r4.md', 'rec/r4.jsonl'], 'user_decisions': {},
            'storage': {'headroom_factor': 2, 'margin_bytes': 10},
-           'revalidation': {'record_files': ['rec/r3.md', 'rec/r3.jsonl'], 'differing_files': {VALIDATOR: 'a' * 64},
-                            'ready_sha256': '7' * 64, 'formal_registration_sha256': '8' * 64,
+           'revalidation': {'record_files': ['rec/r3.md', 'rec/r3.jsonl'], 'versions': [
+                                {'differing_files': {VALIDATOR: 'a' * 64}, 'ready_sha256': '7' * 64,
+                                 'formal_registration_sha256': '8' * 64},
+                                {'differing_files': {VALIDATOR: '9' * 64}, 'ready_sha256': '6' * 64,
+                                 'formal_registration_sha256': '4' * 64}],
+                            'older_record_files': [['rec/r2.md', 'rec/r2.jsonl']],
                             'earlier_recorded_runs': recorded,
                             'runs_without_earlier_record': [f'c{recorded + 1:03d}'], 'reason': 'r', 'decided': 'd'}}
     write(root / core.CORE_CONFIG, cfg)
@@ -844,7 +848,9 @@ class RevalidationTests(unittest.TestCase):
 
     def test_only_the_registered_difference_is_accepted(self):
         spec = self.series.revalidation
-        self.assertTrue(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, spec))
+        self.assertEqual(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, spec), spec['versions'][0])
+        second = core.validator_only_change({**RUN_SOURCES, VALIDATOR: '9' * 64}, NEW_SOURCES, spec)
+        self.assertEqual((second['ready_sha256'], second['formal_registration_sha256']), ('6' * 64, '4' * 64))
         for name, run, current in (
                 ('executor differs too', {**RUN_SOURCES, EXECUTOR: 'f' * 64}, NEW_SOURCES),
                 ('another earlier validator', {**RUN_SOURCES, VALIDATOR: 'c' * 64}, NEW_SOURCES),
@@ -852,13 +858,18 @@ class RevalidationTests(unittest.TestCase):
                 ('source removed', {**RUN_SOURCES, 'x.py': '1' * 64}, NEW_SOURCES),
                 ('nothing differs', NEW_SOURCES, NEW_SOURCES), ('not a mapping', None, NEW_SOURCES)):
             with self.subTest(name):
-                self.assertFalse(core.validator_only_change(run, current, spec))
-        self.assertFalse(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, None))
+                self.assertIsNone(core.validator_only_change(run, current, spec))
+        self.assertIsNone(core.validator_only_change(RUN_SOURCES, NEW_SOURCES, None))
 
     def test_registration_refuses_execution_files_and_shared_record_files(self):
         cfg = core.load_core_config(self.root)
-        for name, change in (('execution file', {'differing_files': {EXECUTOR: 'a' * 64}}),
-                             ('empty', {'differing_files': {}}), ('short SHA', {'ready_sha256': 'abc'}),
+        first, second = cfg['revalidation']['versions']
+        for name, change in (('execution file', {'versions': [first, dict(second, differing_files={EXECUTOR: 'a' * 64})]}),
+                             ('empty', {'versions': [dict(first, differing_files={})]}), ('none', {'versions': []}),
+                             ('short SHA', {'versions': [dict(first, ready_sha256='abc')]}),
+                             ('same version twice', {'versions': [first, dict(first, ready_sha256='1' * 64)]}),
+                             ('older is current', {'older_record_files': [cfg['record_files']]}),
+                             ('older is earlier', {'older_record_files': [cfg['revalidation']['record_files']]}),
                              ('current record files', {'record_files': cfg['record_files']}), ('reason', {'reason': ' '})):
             with self.subTest(name), self.assertRaises(ValueError):
                 core.series_view(self.root, 'v2', core_config=dict(cfg, revalidation={**cfg['revalidation'], **change}))
@@ -894,6 +905,34 @@ class RevalidationTests(unittest.TestCase):
         text = self.series.record_files[0].read_text(encoding='utf-8')
         self.assertEqual(text.count('シミュレーションは再実行していない'), 3)
         self.assertEqual(self.gate.launch('c004')['cell_id'], 'S3_seed1')
+
+    def test_runs_of_two_earlier_versions_are_revalidated_together(self):
+        """Technical amendment 4: c003 was started under a later version than c001 and c002."""
+        path = self.gate.workspace / 'runs/c003/manifest.json'
+        sources = {**RUN_SOURCES, VALIDATOR: '9' * 64}
+        write(path, dict(core.read_json(path), implementation_sha256=sources, preflight_ready_sha256='6' * 64,
+                         formal_registration_sha256='4' * 64))
+        self.assertEqual(self.gate.revalidate(2, record=True)['status'], 'RECORDED')
+        self.assertEqual([(r['run_ready_sha256'], r['implementation_sha256'][VALIDATOR]) for r in self.rows()],
+                         [('7' * 64, 'a' * 64)] * 2 + [('6' * 64, '9' * 64)])
+        self.assertEqual(self.gate.status()['record_identity_mismatch'], [])
+
+    def test_an_earlier_report_that_was_itself_a_revalidation_is_compared(self):
+        blocked = [{'actor_id': 'p'}]
+        actor = {'status': 'PASS', 'spillback_blocked_terminal_pedestrians': blocked,
+                 'spillback_blocked_terminal_pedestrian_count': 1}
+        self.rewrite_earlier_report('c001', revalidation={'validator_implementation_sha256': 'old'}, actor_stream=actor)
+        result = self.gate.revalidate(2, record=True)  # the new report no longer finds the vehicle
+        self.assertEqual(result['runs'][0]['problems'],
+                         ['changed:actor_stream.spillback_blocked_terminal_pedestrian_count',
+                          'changed:actor_stream.spillback_blocked_terminal_pedestrians'])
+        self.gate.blocked = {'c001': blocked, 'c003': blocked}
+        self.assertEqual(core.report_differences({'actor_stream': actor}, {'actor_stream': dict(
+            actor, succession_blocked_terminal_pedestrians=[], succession_blocked_terminal_pedestrian_count=0)}), [])
+        self.assertEqual(core.report_differences({'actor_stream': actor}, {'actor_stream': dict(
+            actor, succession_blocked_terminal_pedestrians=blocked, succession_blocked_terminal_pedestrian_count=1)}),
+            ['not_empty:actor_stream.succession_blocked_terminal_pedestrians',
+             'not_empty:actor_stream.succession_blocked_terminal_pedestrian_count'])
 
     def test_a_new_run_after_the_revalidation_is_recorded_as_usual(self):
         self.gate.revalidate(1, record=True)

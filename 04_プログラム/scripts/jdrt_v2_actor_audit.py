@@ -20,10 +20,14 @@ The body is v1's function (jdrt_realtime_choice_validate.py) copied unchanged ex
      車体の後ろがその交差点に残っている車（spillback）が、歩行者の横断歩道に関わり、歩行者が止まり始めた
      時刻以前から終了時刻まで続けて速さ0なら、spillback_blocked_terminal_pedestrians として数え、無効に
      しない。4 の一覧と件数は変えない。4 で足りる run の判定は、この規則に左右されない。
+  6. （技術追補4）4 と 5 で塞ぐ車が見つからない歩行者だけを、もう一度調べる。塞ぐ車を1台に決めず、歩行者が
+     止まっていた間ずっと、その横断歩道が車で空かなかったかを毎時刻で見る（渋滞の列が前へ詰まると、塞ぐ車は
+     入れ替わる）。当てはまれば succession_blocked_terminal_pedestrians として数え、無効にしない。
 Every other condition, tolerance and check name is v1's.
 """
 from collections import Counter, defaultdict
 from decimal import Decimal
+import heapq
 import json
 import math
 import re
@@ -258,6 +262,12 @@ def audit_actor_stream(folder, manifest, cfg, events):
         depart_lanes = {vid: trip.get('departLane') for vid, trip in trips.items()}
         spillback_pedestrians, unblocked_pedestrians = spillback_gate.classify(
             unblocked_pedestrians, terminal_gate.terminal_stops, routes, vehicle_lengths, topology, depart_lanes)
+    succession_pedestrians = []
+    if unblocked_pedestrians:  # V2: 6 -- 5 でも残った歩行者だけ。車の行をもう一度読む。
+        succession_pedestrians, unblocked_pedestrians = succession_blocked(
+            unblocked_pedestrians, terminal_gate.terminal_stops, folder / 'actor_observations.csv.gz',
+            ET.parse(inputs / 'bounded.net.xml').getroot(), topology, manifest, people, cfg['population']['walk_mps'],
+            walk_plans(events), routes, vehicle_lengths, depart_lanes)
     for stop in unblocked_pedestrians:
         fail('no_terminal_internal_pedestrian_stop', [stop['actor_id'], stop['edge'], manifest['end_sec']])
     for actor, start in starts.items():
@@ -325,6 +335,8 @@ def audit_actor_stream(folder, manifest, cfg, events):
         pedestrian_report['gridlock_blocked_terminal_pedestrian_count'] = len(blocked_pedestrians)
         pedestrian_report['spillback_blocked_terminal_pedestrians'] = spillback_pedestrians  # V2: 5
         pedestrian_report['spillback_blocked_terminal_pedestrian_count'] = len(spillback_pedestrians)
+        pedestrian_report['succession_blocked_terminal_pedestrians'] = succession_pedestrians  # V2: 6
+        pedestrian_report['succession_blocked_terminal_pedestrian_count'] = len(succession_pedestrians)
     return {'status': 'PASS' if not errors else 'INVALID', 'checks': {k: not errors[k] for k in names},
             **pedestrian_report, 'errors': dict(errors), 'examples': dict(examples), 'actor_rows': actor_rows,
             'actor_count': len(counts), 'vkt': vkt, 'removal_observations': removal_observations,
@@ -590,3 +602,295 @@ class SpillbackGate:
             else:
                 remaining.append(item)
         return blocked, remaining
+
+
+# V2: 6（技術追補4）-- SUMO の歩行者が横断歩道へ入るのを断る時間（MSPModel_Striping::moveInDirectionOnLane、
+# MSLink::opened・blockedByFoe、fa7df22d）。次の車が「自分が渡り終える時刻 + 1 秒」より前に来るなら入らない。
+PEDESTRIAN_LENGTH_M = 0.215   # vClass pedestrian の既定の長さ
+CROSSING_TIMEGAP_SEC = 2.     # pedestrian.timegap-crossing の既定値
+LINK_LOOKAHEAD_SEC = 1.       # MSLink::myLookaheadTime
+
+
+def refused_gap_sec(crossing_length_m, walk_mps, step_sec):
+    """V2: 6 -- 塞ぐ車がいなくても、次の車が来るまでに渡りきれないので SUMO の歩行者が待つ、最長の時間。
+
+    SUMO は1ステップ前の時刻で判断するので、その分を引く。
+    """
+    return ((crossing_length_m + PEDESTRIAN_LENGTH_M + CROSSING_TIMEGAP_SEC * walk_mps) / walk_mps
+            + LINK_LOOKAHEAD_SEC - step_sec)
+
+
+def walk_plans(events):
+    """V2: 6 -- 歩行者ごとの経路 {person: [(時刻, 辺の列)]}（時刻の順）。"""
+    plans = defaultdict(list)
+    for e in events:
+        if e['event'] == 'walk_plan':
+            plans[e['person_id']].append((float(e['time_sec']), e['route']))
+    return plans
+
+
+class JunctionWalks:
+    """V2: 6 -- 歩行域にいる歩行者が次に渡る横断歩道（MSPModel_Striping::getNextLane）。
+
+    SUMO は、今の歩行域から次の経路の辺まで、同じ交差点の中の最短の道を選ぶ。直前にいた所へは戻らない。
+    """
+
+    def __init__(self, root):
+        self.length, self.crossings, self.links, self.ends = {}, set(), defaultdict(set), {}
+        for edge in root.findall('edge'):
+            name, function = edge.get('id'), edge.get('function')
+            if function in ('crossing', 'walkingarea'):
+                self.length[name] = float(edge.find('lane').get('length'))
+                if function == 'crossing':
+                    self.crossings.add(name)
+            elif function is None:
+                self.ends[name] = {edge.get('from'), edge.get('to')}
+        for link in root.findall('connection'):
+            pair = link.get('from'), link.get('to')
+            if any(end in self.length for end in pair):
+                for a, b in (pair, pair[::-1]):
+                    self.links[a].add(b)
+
+    def next_crossing(self, area, previous, came_from, route):
+        """横断歩道が1つに決まらなければ None。came_from は最後にいた普通の辺、previous は直前の辺（内部を含む）。"""
+        junction = junction_of_internal_edge(area)
+        targets = {b for a, b in zip(route, route[1:]) if a == came_from and junction in self.ends.get(b, ())}
+        if len(targets) != 1:
+            return None
+        target, best, heap, first = targets.pop(), {area: 0.}, [(0., area, None)], set()
+        reached = math.inf
+        while heap:
+            cost, node, step = heapq.heappop(heap)
+            if cost > reached + 1e-9:
+                break
+            if node == target:
+                reached = cost
+                first.add(step)
+                continue
+            if cost > best.get(node, math.inf) + 1e-9:
+                continue
+            for after in self.links[node]:
+                if after == previous or not (after == target or after in self.length):
+                    continue
+                total = cost + self.length.get(after, 0.)
+                if after == target or total <= best.get(after, math.inf) + 1e-9:
+                    best[after] = min(total, best.get(after, math.inf))
+                    heapq.heappush(heap, (total, after, step or after))
+        step = first.pop() if len(first) == 1 else None
+        return step if step in self.crossings else None
+
+
+def lane_shape(lane):
+    return [tuple(float(v) for v in point.split(',')[:2]) for point in lane.get('shape').split()]
+
+
+def crossing_band(lane, crossing_lane, step_m=.05):
+    """V2: 6 -- 内部の車線のうち、横断歩道の帯（中心線から幅の半分まで）の中にある区間 (始め, 終わり)。無ければ None。
+
+    横断歩道の両端は 1 m まで延ばす（中心線の端が車線の中心に届かない網があるため）。
+    """
+    points, centre = lane_shape(lane), lane_shape(crossing_lane)
+    half = float(crossing_lane.get('width')) / 2
+    total = sum(math.dist(p, q) for p, q in zip(points, points[1:]))
+    if total == 0:
+        return None
+    scale, inside, before = float(lane.get('length')) / total, [], 0.
+    for p, q in zip(points, points[1:]):
+        size = math.dist(p, q)
+        count = max(1, math.ceil(size / step_m))
+        for i in range(count + 1):
+            x, y = (a + (b - a) * i / count for a, b in zip(p, q))
+            for a, b in zip(centre, centre[1:]):
+                length = math.dist(a, b)
+                if length == 0:
+                    continue
+                ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+                if (abs((x - a[0]) * uy - (y - a[1]) * ux) <= half
+                        and -1 <= (x - a[0]) * ux + (y - a[1]) * uy <= length + 1):
+                    inside.append((before + size * i / count) * scale)
+                    break
+        before += size
+    return (min(inside), max(inside)) if inside else None
+
+
+def crossing_paths(root, topology, crossings):
+    """V2: 6 -- 横断歩道ごとの、それを横切る動き {crossing: [dict(lane, band, source, target, target_lane, last)]}。
+
+    横切るのは、交差点に入る辺か出る辺が crossingEdges にある内部の車線。交差点の中で車線が続くときは、前の車線の
+    帯を次の車線の座標（負の側）で引き継ぐ。前端が次の車線へ移っても、車体は前の車線の帯に残りうるため。
+    """
+    lanes, wanted = {}, {c.rsplit('_', 1)[0] for c in crossings}
+    for edge in root.findall('edge'):
+        if edge.get('id').rsplit('_', 1)[0] in wanted:
+            lanes.update((lane.get('id'), lane) for lane in edge.findall('lane'))
+    entries, following, last = defaultdict(list), defaultdict(set), set()
+    for link in root.findall('connection'):
+        source, via = link.get('from'), link.get('via')
+        if source.startswith(':'):
+            name = f"{source}_{link.get('fromLane')}"
+            (following[name].add(via) if via else last.add(name))
+        elif via in lanes:
+            entries[via.rsplit('_', 2)[0]].append(
+                (via, source, link.get('to'), f"{link.get('to')}_{link.get('toLane')}"))
+    paths = {}
+    for crossing in crossings:
+        found, edges = [], topology['crossing_edges'][crossing]
+        for via, source, target, target_lane in entries.get(crossing.rsplit('_', 1)[0], ()):
+            if not edges & {source, target}:
+                continue
+            todo = [(via, (), 0.)]
+            while todo:
+                lane, earlier, before = todo.pop()
+                band = crossing_band(lanes[lane], lanes[crossing + '_0'])
+                bands = (*earlier, *(() if band is None else ((before + band[0], before + band[1]),)))
+                if bands:  # bands は動きの始まりから測った位置。
+                    found.append(dict(lane=lane, band=(min(b[0] for b in bands) - before,
+                                                       max(b[1] for b in bands) - before),
+                                      source=source, target=target, target_lane=target_lane, last=lane in last))
+                after = before + topology['lane_lengths'][lane]
+                todo += [(name, bands, after) for name in sorted(following.get(lane, ())) if name in lanes]
+        paths[crossing] = found
+    return paths
+
+
+class OccupiedCrossingGate:
+    """V2: 6（技術追補4）-- 塞ぐ車が入れ替わっても、横断歩道が空かなかった歩行者を見つける。
+
+    4 と 5 は「1台の車が、歩行者より前から終了時刻まで止まっていること」を求める。渋滞の列が前へ詰まると、
+    塞ぐ車は入れ替わる。ここでは車を1台に決めず、歩行者が止まっていた間の毎時刻に、その横断歩道（1本）を
+    塞ぐ車がいたかを見る。塞ぐ車は、横断歩道を横切る車線の上の車で、次のどちらか。
+      - 止まっている車：車体が横断歩道の帯に重なる（重ならない車のそばは、SUMO の歩行者は通る）。
+      - 動いている車：車体の後ろが、まだ帯を通り過ぎていない。
+    塞ぐ車のいない時間が続いてよいのは、refused_gap_sec まで。横断歩道の上にいる歩行者は、入るかどうかの判断を
+    もう終えているので、1ステップだけ。1度も塞ぐ車がいなければ数えない。見る横断歩道は、歩行者が次に渡る1本。
+    決められなければ数えない。
+    """
+
+    def __init__(self, stops, root, topology, step_sec, plans):
+        """stops: actor_id, edge, first_sec, last_sec, walk_mps を持つ辞書の一覧（終了時の停止に限らない）。
+
+        plans: walk_plans の結果。
+        """
+        self.stops, self.topology, self.step_sec = stops, topology, step_sec
+        self.own = [sorted({s['edge']} if s['edge'] in topology['crossing_edges']
+                           else topology['crossings_at'].get(s['edge'], ())) for s in stops]
+        self.paths = crossing_paths(root, topology, sorted({c for own in self.own for c in own}))
+        self.walks, self.plans, self.trail = JunctionWalks(root), plans, {}
+        self.waiting = defaultdict(list)  # 歩行者 -> まだ始まっていない停止の番号
+        for i, stop in enumerate(stops):
+            self.waiting[stop['actor_id']].append(i)
+        self.came_from = {}  # 停止の番号 -> (直前の辺, 最後にいた普通の辺)
+        self.on_lane, self.before_exit = defaultdict(list), defaultdict(list)
+        for crossing, moves in self.paths.items():
+            for move in moves:
+                self.on_lane[move['lane']].append((crossing, move['band']))
+                if move['last']:
+                    self.before_exit[move['target']].append(
+                        (crossing, move['band'], topology['lane_lengths'][move['lane']], move['source'],
+                         move['target_lane']))
+        self.first_sec = min((s['first_sec'] for s in stops), default=math.inf)
+        self.last_sec = max((s['last_sec'] for s in stops), default=-math.inf)
+        self.blockers = defaultdict(lambda: defaultdict(list))  # crossing -> step -> [(車, 止まっているか)]
+
+    def observe_walk(self, row):
+        """歩行者の1行。停止が始まるまでに通ってきた辺を覚える。"""
+        actor = row['actor_id']
+        if not self.waiting.get(actor):
+            return
+        current, previous, normal = self.trail.get(actor, (None, None, None))
+        road = row['road_id']
+        if road != current:
+            current, previous = road, current
+        if road and not road.startswith(':'):
+            normal = road
+        self.trail[actor] = current, previous, normal
+        for i in [i for i in self.waiting[actor] if self.stops[i]['first_sec'] <= float(row['time_sec'])]:
+            self.came_from[i] = previous, normal
+            self.waiting[actor].remove(i)
+
+    def crossing_of(self, number):
+        """停止ごとの、歩行者がいる、または次に渡る横断歩道。"""
+        stop = self.stops[number]
+        if stop['edge'] in self.topology['crossing_edges']:
+            return stop['edge']
+        route = next((route for at, route in reversed(self.plans.get(stop['actor_id'], ()))
+                      if at <= stop['last_sec']), None)
+        if route is None or number not in self.came_from:
+            return None
+        crossing = self.walks.next_crossing(stop['edge'], *self.came_from[number], route)
+        return crossing if crossing in self.paths else None
+
+    def observe_vehicle(self, vehicle_id, row, length, routes, depart_lane):
+        """道路の上の車の1行。車長の分からない車と、経路の続きが分からない車は数えない。"""
+        now = float(row['time_sec'])
+        if row['observation_kind'] != 'onroad' or length is None or not self.first_sec <= now <= self.last_sec:
+            return
+        front, standing, found = float(row['lane_position_m']), float(row['speed_mps']) == 0, set()
+
+        def add(crossing, band, nose, tail):
+            if tail < band[1] and (nose > band[0] or not standing):
+                found.add(crossing)
+        for crossing, band in self.on_lane.get(row['lane_id'], ()):
+            add(crossing, band, front, front - length)
+        if front < length:
+            for part in body_in_junctions(row, length, routes, self.topology, depart_lane):
+                for crossing, band, lane_length, source, target_lane in self.before_exit.get(part['exit_edge'], ()):
+                    if (part['entry_edge'] in (None, source)
+                            and (row['road_id'] != part['exit_edge'] or row['lane_id'] == target_lane)):
+                        add(crossing, band, math.inf, lane_length - part['inside_m'])
+        for crossing in found:
+            self.blockers[crossing][round(now / self.step_sec)].append((vehicle_id, standing))
+
+    def explain(self, stop, crossing):
+        """1人と1本の横断歩道：塞ぐ車のいない時間の最長と、その上限。"""
+        steps, seen = self.blockers.get(crossing, {}), {}
+        first, last = round(stop['first_sec'] / self.step_sec), round(stop['last_sec'] / self.step_sec)
+        longest = empty = occupied = 0
+        for step in range(first, last + 1):
+            if step in steps:
+                occupied, empty = occupied + 1, 0
+                for vehicle, _ in steps[step]:
+                    seen.setdefault(vehicle, step * self.step_sec)
+            else:
+                empty += 1
+                longest = max(longest, empty)
+        limit = (self.step_sec if stop['edge'] == crossing else refused_gap_sec(
+            self.topology['lane_lengths'][crossing + '_0'], stop['walk_mps'], self.step_sec))
+        return dict(crossing=crossing, accepted=occupied > 0 and longest * self.step_sec <= limit,
+                    occupied_sec=occupied * self.step_sec, longest_open_sec=longest * self.step_sec,
+                    longest_open_limit_sec=round(limit, 3), open_at_end_sec=empty * self.step_sec,
+                    blocking_vehicle_count=len(seen), blocking_vehicle_first_sec=dict(list(seen.items())[:10]),
+                    standing_at_end=sorted(v for v, standing in steps.get(last, ()) if standing))
+
+    def classify(self):
+        """stops と同じ順の説明（横断歩道が決まらなければ None）。"""
+        crossings = [self.crossing_of(i) for i in range(len(self.stops))]
+        return [None if c is None else self.explain(stop, c) for stop, c in zip(self.stops, crossings)]
+
+
+def succession_blocked(unblocked, terminal_stops, observations, root, topology, manifest, people, walk_mps,
+                       plans, routes, vehicle_lengths, depart_lanes):
+    """V2: 6 -- (横断歩道が空かなかった歩行者, 残りの歩行者)。順は unblocked のまま。
+
+    walk_mps は歩く型だけの表（車だけの型は無い）なので、残った歩行者の分だけを引く。
+    """
+    ends = {(s['actor_id'], s['edge']): s['stop'] for s in terminal_stops}
+    stops = [dict(item, first_sec=ends[item['actor_id'], item['edge']]['first_sec'], last_sec=manifest['end_sec'],
+                  walk_mps=walk_mps[people[item['actor_id']]['person_type']]) for item in unblocked]
+    gate = OccupiedCrossingGate(stops, root, topology, manifest['step_sec'], plans)
+    for row in stream_rows(observations):
+        if row['kind'] == 'walk':
+            gate.observe_walk(row)
+        else:
+            vid = row['actor_id']
+            gate.observe_vehicle(vid, row, vehicle_lengths.get(vid), routes.get(vid, {}), depart_lanes.get(vid))
+    blocked, remaining = [], []
+    for item, stop, found in zip(unblocked, stops, gate.classify()):
+        if found is None or not found['accepted']:
+            remaining.append(item)
+            continue
+        blocked.append(dict(actor_id=item['actor_id'], edge=item['edge'],
+                            junction_id=junction_of_internal_edge(item['edge']), stop_start_sec=stop['first_sec'],
+                            stop_duration_sec=ends[item['actor_id'], item['edge']]['duration_sec'],
+                            **{k: v for k, v in found.items() if k != 'accepted'}))
+    return blocked, remaining

@@ -7,12 +7,13 @@
   "note": "Registers the PAP, the Parameter Registry, the research configuration and the core execution configuration by SHA-256 of the stored bytes (LF, -text). Changing any of them breaks preflight formal_registration_check and needs a new registration. simulation_authorized stays false: a run needs this registration, READY and the user's start instruction.",
   "documents": {
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md": "8530f2b8939a36fff0bb3a86807a73357d9537851eb6b3f40bb2ed34a113d800",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "14878dcf8fd60c1a158f7a6c492187b2473486332d562704599a1474e52d94d7",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md": "a5f4ef8457f4938f91e139a7f2151696bee0060c2a65b491f74c5a74045ae01f",
     "04_プログラム/config/jdrt_corrected_dynamic_v2.json": "0f3c5c8b155d07f9533de85d9bbd6bc3953d5e6090abae9d93b942b0032aabdc",
-    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "901a02f395bb691f4ad0690e91de1f64651d8a6a9f7ce4b3881849250fe3379d",
+    "04_プログラム/config/jdrt_corrected_dynamic_v2_core.json": "32e84ecf84aa3c8c5b0e94de39f084c5c80055177bf4fe7c3f29ae8c2dd9eb45",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補1_渋滞で塞がれた歩行者_20261216.md": "0c0b528a82ae0d2e00c3f9c70422eb457a28b017c69418e85277d8b9b6ae92bb",
     "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補2_SUMO警告の分類_20261223.md": "49f147e71c3b8489dfe8eb2e91194a4c762f0a40dbaedf4231ebb3c5db7c6b04",
-    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md": "96a1cb4d3c0615a764b45518d9ff739289aedfa6071bd763a03d01d200471203"
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md": "96a1cb4d3c0615a764b45518d9ff739289aedfa6071bd763a03d01d200471203",
+    "03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補4_塞ぐ車の入れ替わり_20261226.md": "1a631dee1ff72b4a46e2fbefe8e22995067b054226661942e9e23b536dcdd20e"
   },
   "amendments": [
     {
@@ -38,6 +39,12 @@
       "registered": "2026-12-25",
       "decision": "same user decision as technical_amendment_3 (option B)",
       "note": "The first version (commit 2e22345) did not recognise the vehicle that blocked the pedestrians of cell 52, because it had departed on the exit edge and travelled less than its own length. Difference 5 now also covers a vehicle that departed on an edge whose departure lane has no turnaround connection. No READY, revalidation or record was made with the first version. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"8051a80aa5e46b9ba640cb006f32718267e8baa17b4217a3b13261ce63ab2fbe\", \"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md\": \"0b6aaecdbf04eeef361fac96275fcfbfc71de44cd5342977d49a95fc94475b25\"}"
+    },
+    {
+      "id": "technical_amendment_4",
+      "registered": "2026-12-26",
+      "decision": "dev PC 2026-12-26, within the user decision of 2026-12-25 (おすすめですすめる) and the standing instruction to record decisions and proceed; no separate user approval (ledger JD-20261226-v2-c059-succession-stop)",
+      "note": "Post-hoc technical change after cell 59 (v2s1226c059 INVALID, 1 terminal pedestrian): actor audit V2 difference 6 (terminal pedestrians whose crossing stayed occupied by vehicles that replaced one another, applied only where differences 4 and 5 find no vehicle; the allowed vehicle-free time follows the SUMO entry condition); the 58 cells of r4 and cell 59, which carry two earlier implementation versions, are validated again from their stored output instead of rerun; new record files (r5). Research values, metrics, exclusions and cells unchanged. Previous document SHAs: {\"03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_ParameterRegistry_v2.md\": \"14878dcf8fd60c1a158f7a6c492187b2473486332d562704599a1474e52d94d7\", \"04_プログラム/config/jdrt_corrected_dynamic_v2_core.json\": \"901a02f395bb691f4ad0690e91de1f64651d8a6a9f7ce4b3881849250fe3379d\"}"
     }
   ]
 }

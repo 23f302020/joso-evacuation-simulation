@@ -263,7 +263,8 @@ class Series:
         self.record_files = {(self.root / p).resolve() for p in cfg['record_files']}
         # Technical amendment 3: the earlier records of revalidated runs are read-only too.
         for entry in [*cfg.get('superseded_records', []), cfg.get('revalidation') or {}]:
-            self.record_files |= {(self.root / p).resolve() for p in entry.get('record_files', [])}
+            for pair in [entry.get('record_files', []), *entry.get('older_record_files', [])]:
+                self.record_files |= {(self.root / p).resolve() for p in pair}
 
     def ledger_rows(self):
         return read_jsonl(self.ledger) if self.ledger.is_file() else []

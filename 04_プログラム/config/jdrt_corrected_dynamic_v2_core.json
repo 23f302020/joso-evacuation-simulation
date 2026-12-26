@@ -6,8 +6,8 @@
   "registration_id": "joso_jdrt_corrected_dynamic_v2",
   "workspace": "04_プログラム/output/sumo/regions/08211/experiments/joso_jdrt_corrected_dynamic_v2",
   "record_files": [
-    "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r4.md",
-    "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r4.jsonl"
+    "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r5.md",
+    "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r5.jsonl"
   ],
   "superseded_records": [
     {
@@ -29,23 +29,43 @@
   ],
   "revalidation": {
     "record_files": [
-      "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r3.md",
-      "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r3.jsonl"
+      "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r4.md",
+      "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r4.jsonl"
     ],
-    "differing_files": {
-      "04_プログラム/scripts/jdrt_v2_actor_audit.py": "b54c09d6bed3d3453badb31bc94e42565ac35376d9aecca5592259804c8fd16f",
-      "04_プログラム/scripts/jdrt_v2_cli.py": "078f48df49f733a8994ea1ff252f490af840e53f82bf22764202a47732343e86",
-      "04_プログラム/scripts/jdrt_v2_core.py": "ec455d4dc1e840f8c6cad983d972e80c6aa8f8621ccf317c8eebecf0c23843f3",
-      "04_プログラム/scripts/jdrt_v2_validate.py": "8bcbbb6e79852db18ae9b097f2b0eddafb5260731cf7450ca7a24f396029e7c5"
-    },
-    "earlier_recorded_runs": 51,
+    "older_record_files": [
+      [
+        "05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r3.md",
+        "05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r3.jsonl"
+      ]
+    ],
+    "earlier_recorded_runs": 58,
     "runs_without_earlier_record": [
-      "v2s1223c052"
+      "v2s1226c059"
     ],
-    "ready_sha256": "893bc0a7ab25798a043e67ae973379d88d08f383e66b57bf5c1122d1c0a68cec",
-    "formal_registration_sha256": "39fa54ae36ecf9ec577251e973d694a7ae841a778df64b49ba713feed2857d0f",
-    "reason": "Validator-only change (technical amendment 3: terminal pedestrians blocked by a vehicle whose body still lies in the junction). The runs recorded here and v2s1223c052 are not rerun: their stored output is validated again and recorded in the r4 files. The SHA values are those the runs carry. Kept unchanged as evidence.",
-    "decided": "2026-12-25 user: おすすめですすめる / 並行で進められたら尚いいね (ledger JD-20261225-v2-c052-spillback-stop)"
+    "versions": [
+      {
+        "runs": "c001-c052 (before technical amendment 3)",
+        "differing_files": {
+          "04_プログラム/scripts/jdrt_v2_actor_audit.py": "b54c09d6bed3d3453badb31bc94e42565ac35376d9aecca5592259804c8fd16f",
+          "04_プログラム/scripts/jdrt_v2_cli.py": "078f48df49f733a8994ea1ff252f490af840e53f82bf22764202a47732343e86",
+          "04_プログラム/scripts/jdrt_v2_core.py": "ec455d4dc1e840f8c6cad983d972e80c6aa8f8621ccf317c8eebecf0c23843f3",
+          "04_プログラム/scripts/jdrt_v2_validate.py": "8bcbbb6e79852db18ae9b097f2b0eddafb5260731cf7450ca7a24f396029e7c5"
+        },
+        "ready_sha256": "893bc0a7ab25798a043e67ae973379d88d08f383e66b57bf5c1122d1c0a68cec",
+        "formal_registration_sha256": "39fa54ae36ecf9ec577251e973d694a7ae841a778df64b49ba713feed2857d0f"
+      },
+      {
+        "runs": "c053-c059 (technical amendment 3, commit 33c2d40)",
+        "differing_files": {
+          "04_プログラム/scripts/jdrt_v2_actor_audit.py": "328ca9e835e580989d6b02e0f2c7c22d929a872295071a521c3461ac39e6b724",
+          "04_プログラム/scripts/jdrt_v2_core.py": "4652690d2a1775ae60ba1e1a89e496de0988c7608127de8c0402b4428602e79e"
+        },
+        "ready_sha256": "e4d822c813c9cfdf2876438e44f5d34d0287901726b215badbd5ba7791a942b2",
+        "formal_registration_sha256": "51785a329f05cb4f971e564072be71b49d4f3fdab14b7f6b360a9d6d79ddb1e8"
+      }
+    ],
+    "reason": "Validator-only change (technical amendment 4: terminal pedestrians whose crossing stayed occupied by vehicles that replaced one another). The runs recorded here and v2s1226c059 are not rerun: their stored output is validated again and recorded in the r5 files. The SHA values are those the runs carry. Kept unchanged as evidence.",
+    "decided": "2026-12-26 dev PC, within the user decision of 2026-12-25 (おすすめですすめる) and the standing instruction to record decisions and proceed; no separate user approval (ledger JD-20261226-v2-c059-succession-stop)"
   },
   "run_id_digits": 3,
   "formal_registration": "06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json",

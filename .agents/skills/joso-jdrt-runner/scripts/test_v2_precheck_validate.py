@@ -68,6 +68,12 @@ class CompareTests(unittest.TestCase):
         actor = dict(actor, spillback_blocked_terminal_pedestrian_count=1)
         self.assertEqual(precheck.compare(old, self.new_report(actor_stream=actor))['problems'],
                          ['not empty: actor_stream.spillback_blocked_terminal_pedestrian_count'])
+        # Amendment 4: a field the old report already has is compared, not dropped.
+        self.assertEqual(precheck.compare(report(actor_stream=actor, revalidation={'x': 1}),
+                                          self.new_report(actor_stream=actor))['problems'], [])
+        later = dict(actor, succession_blocked_terminal_pedestrian_count=1)
+        self.assertEqual(precheck.compare(report(actor_stream=actor), self.new_report(actor_stream=later))['problems'],
+                         ['not empty: actor_stream.succession_blocked_terminal_pedestrian_count'])
 
     def test_superseded_comparison_form_change_is_reported(self):
         old = report(superseded_comparison={'run_id': 'v001', 'ok': True})

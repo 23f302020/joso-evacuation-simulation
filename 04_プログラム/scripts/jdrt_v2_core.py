@@ -324,8 +324,10 @@ def superseded_record_sets(root, cfg, record_files):
 def revalidation_spec(root, cfg, record_files, superseded):
     """Technical amendment 3: the registered validator-only change, or None.
 
-    `differing_files` names every source that may differ from the current one, with the SHA the stored runs
-    carry; `ready_sha256` and `formal_registration_sha256` are the ones those runs were started under.
+    Technical amendment 4: stored runs may come from several earlier versions. Each entry of `versions` is one:
+    `differing_files` names every source that may differ from the current one, with the SHA the runs of that
+    version carry; `ready_sha256` and `formal_registration_sha256` are the ones they were started under.
+    `older_record_files` are the records before `record_files`: read-only, never used here.
     """
     entry = cfg.get('revalidation')
     if entry is None:
@@ -336,44 +338,62 @@ def revalidation_spec(root, cfg, record_files, superseded):
     if (len(files) != 2 or any(p.resolve() in other for p in files)
             or not str(entry.get('reason', '')).strip() or not str(entry.get('decided', '')).strip()):
         raise ValueError('Revalidation needs its own two earlier record files, a reason and a decision')
-    differing = entry['differing_files']
-    if not differing or not set(differing) <= set(VALIDATOR_SIDE):
-        raise ValueError('Only validator-side files may differ: ' + ', '.join(sorted(differing)))
-    digests = [*differing.values(), entry['ready_sha256'], entry['formal_registration_sha256']]
-    if any(re.fullmatch('[0-9a-f]{64}', str(value)) is None for value in digests):
-        raise ValueError('Revalidation needs complete SHA-256 values')
+    older = [tuple(root / name for name in pair) for pair in entry.get('older_record_files', [])]
+    for pair in older:
+        refuse_foreign_record_paths(root, pair)
+        if any(p.resolve() in other | {f.resolve() for f in files} for p in pair):
+            raise ValueError('An older record file is used elsewhere: ' + str(pair))
+    versions = []
+    for version in entry['versions']:
+        differing = version['differing_files']
+        if not differing or not set(differing) <= set(VALIDATOR_SIDE):
+            raise ValueError('Only validator-side files may differ: ' + ', '.join(sorted(differing)))
+        digests = [*differing.values(), version['ready_sha256'], version['formal_registration_sha256']]
+        if any(re.fullmatch('[0-9a-f]{64}', str(value)) is None for value in digests):
+            raise ValueError('Revalidation needs complete SHA-256 values')
+        versions.append(dict(differing_files=dict(differing), ready_sha256=version['ready_sha256'],
+                             formal_registration_sha256=version['formal_registration_sha256']))
+    if not versions or any(a['differing_files'] == b['differing_files']
+                           for i, a in enumerate(versions) for b in versions[:i]):
+        raise ValueError('Revalidation needs distinct earlier versions')
     count, others = entry['earlier_recorded_runs'], entry['runs_without_earlier_record']
     if type(count) is not int or count < 1 or not isinstance(others, list) or len(set(others)) != len(others):
         raise ValueError('Revalidation needs the number of earlier rows and the runs that have none')
     return dict(earlier_recorded_runs=count, runs_without_earlier_record=tuple(others),
-                record_files=files, differing_files=dict(differing), ready_sha256=entry['ready_sha256'],
-                formal_registration_sha256=entry['formal_registration_sha256'])
+                record_files=files, versions=tuple(versions))
 
 
 def validator_only_change(run_implementation, current, revalidation):
-    """True only if the run's sources differ from the current ones in exactly the registered files, each with
-    its registered earlier SHA. Any other added, missing or changed source refuses."""
+    """The registered earlier version of the run, or None: its sources differ from the current ones in exactly
+    the files of that version, each with its registered SHA. Any other added, missing or changed source
+    refuses."""
     if (revalidation is None or not isinstance(run_implementation, dict)
             or run_implementation.keys() != current.keys()):
-        return False
+        return None
     differing = {name: digest for name, digest in run_implementation.items() if digest != current[name]}
-    return differing == revalidation['differing_files']
+    return next((v for v in revalidation['versions'] if v['differing_files'] == differing), None)
+
+
+# Fields later validators add to the actor audit, with their empty value (technical amendments 3 and 4).
+NEW_ACTOR_FIELDS = {'spillback_blocked_terminal_pedestrians': [], 'spillback_blocked_terminal_pedestrian_count': 0,
+                    'succession_blocked_terminal_pedestrians': [], 'succession_blocked_terminal_pedestrian_count': 0}
 
 
 def report_differences(old, new):
     """Where a new report of the same stored output differs from its earlier report (technical amendment 3).
 
-    Only two additions are expected: `revalidation`, and the spillback fields of the actor audit, which must be
-    empty because the earlier report already passed. Every other value must be equal.
+    Only these may differ: `revalidation`, which names the validator, and fields the earlier validator did not
+    have (spillback, succession), which must be empty because the earlier report already passed. Every other
+    value must be equal.
     """
-    new = {key: value for key, value in new.items() if key not in ('revalidation', 'validation_report')}
+    old, new = ({key: value for key, value in report.items() if key not in ('revalidation', 'validation_report')}
+                for report in (old, new))
     problems = []
     actor = new.get('actor_stream')
     if isinstance(actor, dict):
-        actor = dict(actor)
-        for key, empty in (('spillback_blocked_terminal_pedestrians', []),
-                           ('spillback_blocked_terminal_pedestrian_count', 0)):
-            if actor.pop(key, empty) != empty:
+        actor, earlier = dict(actor), old.get('actor_stream') or {}
+        for key, empty in NEW_ACTOR_FIELDS.items():
+            if key not in earlier and actor.pop(key, empty) != empty:
                 problems.append('not_empty:actor_stream.' + key)
         new['actor_stream'] = actor
 
@@ -690,8 +710,8 @@ class CoreController:
                        pending_decisions=decided['pending'] + ['invalid:' + p for p in decided['problems']],
                        reference_workspace=decisions['legacy_core_v1_comparison'].get('reference_workspace'))
         if self.is_revalidated(manifest, binding.implementation):
-            context['revalidated_run'] = {k: self.series.revalidation[k] for k in (
-                'differing_files', 'ready_sha256', 'formal_registration_sha256')}
+            context['revalidated_run'] = dict(validator_only_change(
+                manifest['implementation_sha256'], binding.implementation, self.series.revalidation))
         reference = self.superseded_reference(run_id, manifest)
         if reference is not None:
             context['superseded_reference'] = reference
@@ -718,7 +738,8 @@ class CoreController:
     # --- technical amendment 3: stored output validated again ------------------------------------------
     def is_revalidated(self, manifest, current):
         return (manifest.get('implementation_sha256') != current
-                and validator_only_change(manifest.get('implementation_sha256'), current, self.series.revalidation))
+                and validator_only_change(manifest.get('implementation_sha256'), current,
+                                          self.series.revalidation) is not None)
 
     def prior_rows(self):
         """run_id -> row of the earlier records; refuses anything but validated rows in registered order."""
@@ -1239,7 +1260,7 @@ class CoreController:
                              run_formal_registration_sha256=m['formal_registration_sha256'],
                              earlier_record=(self.series.revalidation['record_files'][1].relative_to(
                                  self.root).as_posix() if earlier is not None else None))
-                again = ('技術追補3：保存した出力を今の検証器で検証し直した（シミュレーションは再実行していない）。'
+                again = ('技術追補3・4：保存した出力を今の検証器で検証し直した（シミュレーションは再実行していない）。'
                          + ('以前の検証報告と同じ結果。' if earlier is not None else '以前の記録は無い。') + '\n')
             kind = ('検証PASS・研究採用可' if self.series.research
                     else '技術の通し試験（rehearsal）。研究には記録しない')

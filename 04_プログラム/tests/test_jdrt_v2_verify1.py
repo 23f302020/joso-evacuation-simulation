@@ -6,9 +6,10 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
-from scripts.jdrt_v2_actor_audit import (SpillbackGate, TerminalPedestrianGate, arrival_tail_accepted,
-                                         body_in_junctions, controller_arrival_ids, junction_of_internal_edge,
-                                         spillback_topology, upstream_position, v2_event, vehicle_type_lengths)
+from scripts.jdrt_v2_actor_audit import (JunctionWalks, OccupiedCrossingGate, walk_plans, SpillbackGate, TerminalPedestrianGate,
+                                         arrival_tail_accepted, body_in_junctions, controller_arrival_ids,
+                                         crossing_paths, junction_of_internal_edge, refused_gap_sec,
+                                         spillback_topology, succession_blocked, upstream_position, v2_event, vehicle_type_lengths)
 from scripts.jdrt_v2_evidence import figure40_sites
 from scripts.jdrt_v2_population import (allocate_households_by_town, check_crew_bound, city_household_size,
                                         own_town_households, town_household_targets)
@@ -367,6 +368,194 @@ class SpillbackBlockedPedestrian(unittest.TestCase):
     def test_type_lengths_come_from_the_run_types_file(self):
         root = ET.fromstring('<r><vType id="background_large" length="12"/><vType id="x"/></r>')
         self.assertEqual(vehicle_type_lengths(root), {'background_large': 12.})
+
+
+def shaped_net():
+    """SPILLBACK_NET に形を足す。J の車線は x=0〜8、横断歩道 c1 の帯は 0〜2、c0 の帯は 5〜7。K は 14〜18〜21。"""
+    root = ET.fromstring(ET.tostring(SPILLBACK_NET, encoding='unicode'))
+    shapes = {':J_0_0': '0,0 8,0', ':K_0_0': '14,0 18,0', ':K_1_0': '18,0 21,0', ':J_c0_0': '6,-3 6,3',
+              ':J_c1_0': '1,-3 1,3', ':K_c0_0': '15,-3 15,3'}
+    for lane in root.iter('lane'):
+        if lane.get('id') in shapes:
+            lane.set('shape', shapes[lane.get('id')])
+            lane.set('width', '2')
+    if root.find("edge[@id=':K_w0']") is None:
+        ET.SubElement(ET.SubElement(root, 'edge', id=':K_w0', function='walkingarea'), 'lane', id=':K_w0_0', length='2')
+    # 歩道：in_<横断歩道> -> 手前の歩行域 -> 横断歩道 -> 向かいの歩行域 -> out_<横断歩道>
+    for near, crossing in ((':J_w0', ':J_c0'), (':J_w1', ':J_c1'), (':K_w0', ':K_c0')):
+        name = crossing[1:]
+        far = f"{crossing.rsplit('_', 1)[0]}_w9{crossing[-1]}"
+        ET.SubElement(ET.SubElement(root, 'edge', id=far, function='walkingarea'), 'lane', id=far + '_0', length='2')
+        ET.SubElement(root, 'edge', {'id': 'in_' + name, 'from': 'X', 'to': name[0]})
+        ET.SubElement(root, 'edge', {'id': 'out_' + name, 'from': name[0], 'to': 'Y'})
+        for a, b in (('in_' + name, near), (crossing, far), (far, 'out_' + name)):
+            ET.SubElement(root, 'connection', {'from': a, 'to': b, 'fromLane': '0', 'toLane': '0'})
+    return root
+
+
+def walk_row(actor, time_sec, road):
+    return dict(kind='walk', actor_id=actor, time_sec=str(time_sec), road_id=road)
+
+
+class SuccessionBlockedPedestrian(unittest.TestCase):
+    """技術追補4: 塞ぐ車が入れ替わっても、横断歩道が車で空かなかった歩行者。"""
+    STEP = 1.
+
+    def setUp(self):
+        self.root = shaped_net()
+        for edge in self.root.findall('edge'):  # 歩道だけの辺。車の道路網の読み取りには要らない。
+            if edge.find('lane') is None:
+                ET.SubElement(edge, 'lane', id=edge.get('id') + '_0', length='50')
+        self.topology = spillback_topology(self.root)
+
+    PLACES = {':J_w0': 'J_c0', ':J_w1': 'J_c1', ':K_w0': 'K_c0'}
+
+    def judge(self, cars, edge=':J_w0', first=10, last=60, walk_mps=1., length=4.5, routes=None, depart=None):
+        """cars: (車, 始め, 終わり, 辺, 位置, 速さ)。毎秒その状態でいる。"""
+        name = self.PLACES.get(edge, 'J_c0')
+        gate = OccupiedCrossingGate([dict(actor_id='p', edge=edge, first_sec=float(first), last_sec=float(last),
+                                          walk_mps=walk_mps)], self.root, self.topology, self.STEP,
+                                    {'p': [(0., [f'in_{name}', f'out_{name}'])]})
+        gate.observe_walk(walk_row('p', first - 1, f'in_{name}'))
+        gate.observe_walk(walk_row('p', first, edge))
+        for vid, start, stop, road, position, speed in cars:
+            for now in range(start, stop + 1):
+                gate.observe_vehicle(vid, dict(
+                    time_sec=str(now), observation_kind='onroad', road_id=road, lane_id=road + '_0',
+                    lane_position_m=str(position), speed_mps=str(speed), distance_m='500', route_version='0',
+                    route_index={'A': '0', ':J_0': '0', 'B': '1', ':K_0': '1', ':K_1': '1', 'C': '2'}[road]),
+                    length, routes or {0: ['A', 'B', 'C']}, depart)
+        return gate.classify()[0]
+
+    def test_band_and_refused_gap(self):
+        paths = crossing_paths(self.root, self.topology, [':J_c0', ':J_c1', ':K_c0'])
+        for name, low, high in ((':J_c0', 5, 7), (':J_c1', 0, 2)):
+            (move,) = paths[name]
+            self.assertAlmostEqual(move['band'][0], low, delta=.06)
+            self.assertAlmostEqual(move['band'][1], high, delta=.06)
+        # K は車線が2本続く。1本目の帯 0〜2 を、2本目では -4〜-2 として引き継ぐ。
+        self.assertEqual([(m['lane'], round(m['band'][0]), round(m['band'][1]), m['last']) for m in paths[':K_c0']],
+                         [(':K_0_0', 0, 2, False), (':K_1_0', -4, -2, True)])
+        self.assertAlmostEqual(refused_gap_sec(6.4, 1., .5), 9.115)
+        self.assertAlmostEqual(refused_gap_sec(6.4, .58, .5), 13.9052, places=3)
+
+    def test_replaced_vehicles_keep_the_crossing_occupied(self):
+        """c059 の形：前の車が出て、後ろの車が同じ所で止まる。"""
+        found = self.judge([('a', 0, 30, ':J_0', 6.5, 0), ('a', 31, 33, ':J_0', 7.5, 1), ('b', 34, 36, ':J_0', 3, 1),
+                            ('b', 37, 60, ':J_0', 6.5, 0)])
+        self.assertEqual((found['accepted'], found['crossing'], found['longest_open_sec'], found['open_at_end_sec']),
+                         (True, ':J_c0', 0, 0))
+        self.assertEqual((found['blocking_vehicle_count'], found['standing_at_end']), (2, ['b']))
+
+    def test_inside_and_spilled_vehicles_may_replace_each_other(self):
+        found = self.judge([('a', 0, 30, ':J_0', 6.5, 0), ('b', 31, 45, 'B', 2, 0), ('c', 46, 60, 'B', 3, 0)])
+        self.assertTrue(found['accepted'])
+        self.assertEqual(found['blocking_vehicle_count'], 3)
+
+    def test_only_a_gap_too_short_to_cross_is_allowed(self):
+        limit = int(refused_gap_sec(5., 1., 1.))                     # 横断歩道 5 m、1 m/s、1ステップ1秒
+        self.assertEqual(limit, 7)
+        for gap, accepted in ((limit, True), (limit + 1, False)):
+            cars = [('a', 0, 20, ':J_0', 6.5, 0), ('b', 21 + gap, 60, ':J_0', 6.5, 0)]
+            with self.subTest(gap):
+                self.assertIs(self.judge(cars)['accepted'], accepted)
+                self.assertIs(self.judge([('a', 0, 60 - gap, ':J_0', 6.5, 0)])['accepted'], accepted)   # 終わり
+                self.assertIs(self.judge([('a', 10 + gap, 60, ':J_0', 6.5, 0)])['accepted'], accepted)  # 始め
+
+    def test_pedestrian_without_a_vehicle_stays_invalid(self):
+        self.assertFalse(self.judge([])['accepted'])
+        self.assertFalse(self.judge([], first=57)['accepted'])       # 短い停止でも、1度も車がいなければ数えない
+
+    def test_standing_vehicle_counts_only_over_the_crossing(self):
+        for position, accepted in ((4.9, False), (5.1, True), (8, True)):
+            with self.subTest(position):
+                self.assertIs(self.judge([('a', 0, 60, ':J_0', position, 0)])['accepted'], accepted)
+        self.assertTrue(self.judge([('a', 0, 60, ':J_0', 3, .5)])['accepted'])        # 近づいている車
+        self.assertFalse(self.judge([('a', 0, 60, 'B', 4, .5)])['accepted'])          # 通り過ぎた車（後ろは 7.5）
+        self.assertFalse(self.judge([('a', 0, 60, 'B', 4, 0)])['accepted'])
+        self.assertTrue(self.judge([('a', 0, 60, 'B', 3, 0)])['accepted'])            # 後ろは 6.5
+        self.assertFalse(self.judge([('a', 0, 60, ':J_0', 6.5, 0)], edge=':J_w1')['accepted'])  # 別の横断歩道
+
+    def test_other_places_and_unknown_vehicles_do_not_count(self):
+        inside = [('a', 0, 60, ':J_0', 6.5, 0)]
+        self.assertIsNone(self.judge(inside, edge=':J_w2'))          # 横断歩道につながらない歩行域
+        self.assertFalse(self.judge(inside, length=None)['accepted'])
+        self.assertFalse(self.judge([('a', 0, 60, 'A', 99, 0)])['accepted'])
+        self.assertFalse(self.judge([('a', 0, 60, ':K_0', 1, 0)])['accepted'])
+        self.assertFalse(self.judge([('a', 0, 60, 'B', 3, 0)], routes={0: ['X', 'B', 'C']})['accepted'])
+        self.assertTrue(self.judge(inside, edge=':J_c0')['accepted'])
+
+    def test_body_left_on_the_earlier_internal_lane(self):
+        # 前端は K の2本目の 1 m。車体 4.5 m の後ろは、1本目の 0.5 m（帯 0〜2 の中）。
+        self.assertTrue(self.judge([('a', 0, 60, ':K_1', 1, 0)], edge=':K_w0')['accepted'])
+        self.assertFalse(self.judge([('a', 0, 60, ':K_1', 2.9, 0)], edge=':K_w0')['accepted'])
+
+    def test_vehicle_that_departed_beyond_the_junction(self):
+        gate = OccupiedCrossingGate([dict(actor_id='p', edge=':J_c0', first_sec=1., last_sec=1., walk_mps=1.)],
+                                    self.root, self.topology, 1., {})
+        gate.observe_vehicle('a', dict(time_sec='1', observation_kind='onroad', road_id='B', lane_id='B_0',
+                                       lane_position_m='3', speed_mps='0', distance_m='1', route_version='0',
+                                       route_index='0'), 4.5, {0: ['B', 'C']}, 'B_0')
+        self.assertTrue(gate.classify()[0]['accepted'])
+
+    def test_a_pedestrian_on_the_crossing_gets_no_time_gap(self):
+        for gap, accepted in ((1, True), (2, False)):
+            cars = [('a', 0, 20, ':J_0', 6.5, 0), ('b', 21 + gap, 60, ':J_0', 6.5, 0)]
+            self.assertIs(self.judge(cars, edge=':J_c0')['accepted'], accepted)
+
+    def test_only_the_next_crossing_of_the_pedestrian_counts(self):
+        """歩行域が2本の横断歩道につながっていても、渡らない方の車では塞がれたことにしない。"""
+        ET.SubElement(self.root, 'connection', {'from': ':J_w0', 'to': ':J_c1', 'fromLane': '0', 'toLane': '0'})
+        self.topology = spillback_topology(self.root)
+        self.assertEqual(self.topology['crossings_at'][':J_w0'], {':J_c0', ':J_c1'})
+        self.assertFalse(self.judge([('a', 0, 60, ':J_0', 1, 0)])['accepted'])     # c1 の上だけ
+        self.assertEqual(self.judge([('a', 0, 60, ':J_0', 6.5, 0)])['crossing'], ':J_c0')
+
+    def test_next_crossing_follows_the_shortest_way_and_refuses_what_it_cannot_decide(self):
+        walks = JunctionWalks(self.root)
+        route = ['in_J_c0', 'out_J_c0']
+        self.assertEqual(walks.next_crossing(':J_w0', 'in_J_c0', 'in_J_c0', route), ':J_c0')
+        self.assertIsNone(walks.next_crossing(':J_w0', ':J_c0', 'in_J_c0', route))          # 来た道へは戻らない
+        self.assertIsNone(walks.next_crossing(':J_w0', 'in_J_c0', 'other', route))          # 経路に無い辺
+        self.assertIsNone(walks.next_crossing(':J_w0', None, None, route))
+        self.assertIsNone(walks.next_crossing(':J_w90', ':J_c0', 'in_J_c0', route))         # もう渡り終えている
+        self.assertIsNone(walks.next_crossing(':J_w1', 'in_J_c1', 'in_J_c0', route))        # つながらない
+        # 同じ長さの道が2本あれば決めない。片方が長ければ短い方。
+        for a, b in ((':J_w0', ':J_c1'), (':J_c1', ':J_w90')):
+            ET.SubElement(self.root, 'connection', {'from': a, 'to': b, 'fromLane': '0', 'toLane': '0'})
+        self.assertIsNone(JunctionWalks(self.root).next_crossing(':J_w0', 'in_J_c0', 'in_J_c0', route))
+        self.root.find("edge[@id=':J_c0']/lane").set('length', '9')
+        self.assertEqual(JunctionWalks(self.root).next_crossing(':J_w0', 'in_J_c0', 'in_J_c0', route), ':J_c1')
+
+    def test_the_last_plan_before_the_end_of_the_stop_is_used(self):
+        event = dict(event='walk_plan', person_id='p')
+        plans = walk_plans([dict(event, time_sec=1, route=['x']), dict(event='other'),
+                            dict(event, time_sec=5, route=['in_J_c0', 'out_J_c0'])])
+        for last, crossing in ((9., ':J_c0'), (4., None)):
+            gate = OccupiedCrossingGate([dict(actor_id='p', edge=':J_w0', first_sec=3., last_sec=last, walk_mps=1.)],
+                                        self.root, self.topology, 1., plans)
+            gate.observe_walk(walk_row('p', 2, 'in_J_c0'))
+            gate.observe_walk(walk_row('p', 3, ':J_w0'))
+            self.assertEqual(gate.crossing_of(0), crossing)
+
+    def test_audit_entry_reads_the_vehicle_rows_again(self):
+        rows = [dict(kind='background', actor_id='ab'[now > 30], time_sec=str(now), observation_kind='onroad',
+                     road_id=':J_0', lane_id=':J_0_0', lane_position_m='6.5', speed_mps='0', distance_m='500',
+                     route_version='0', route_index='0') for now in range(61)]
+        rows[3:3] = [walk_row('p', 2, 'in_J_c0'), walk_row('p', 10, ':J_w0'), walk_row('q', 10, ':J_w2')]
+        plans = {'p': [(0., ['in_J_c0', 'out_J_c0'])]}
+        ends = [dict(actor_id=p, edge=e, stop=dict(first_sec=10., duration_sec=51.))
+                for p, e in (('p', ':J_w0'), ('q', ':J_w2'))]
+        unblocked = [dict(actor_id=s['actor_id'], edge=s['edge']) for s in ends]
+        with mock.patch('scripts.jdrt_v2_actor_audit.stream_rows', return_value=iter(rows)):
+            blocked, remaining = succession_blocked(
+                unblocked, ends, 'x', self.root, self.topology, dict(step_sec=1., end_sec=60.),
+                {p: dict(person_type=t) for p, t in (('p', 'type3'), ('q', 'type4'), ('driver', 'type1'))},
+                dict(type3=1., type4=.58), plans,
+                {v: {0: ['A', 'B', 'C']} for v in 'ab'}, dict(a=4.5, b=4.5), {})
+        self.assertEqual(remaining, [unblocked[1]])
+        self.assertEqual([(b['actor_id'], b['junction_id'], b['stop_start_sec'], b['blocking_vehicle_count'],
+                           b['occupied_sec']) for b in blocked], [('p', 'J', 10., 2, 51.)])
 
 
 class ToolchainGuard(unittest.TestCase):

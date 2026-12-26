@@ -317,6 +317,9 @@ class LineEndingTests(unittest.TestCase):
              '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳.jsonl',
              '05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r4.md',
              '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r4.jsonl',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_full実験記録_r5.md',
+             '05_タスク管理/jdrt/JDRT-正規座標v2_セル検証台帳_r5.jsonl',
+             '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補4_塞ぐ車の入れ替わり_20261226.md',
              '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_技術追補3_はみ出した車に塞がれた歩行者と再検証_20261225.md',
              '06_研究結果/jdrt/joso_jdrt_corrected_dynamic_v2/formal_registration.json',
              '03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_動的実験_PAP_v2.md',
@@ -356,9 +359,10 @@ class CoreConfigurationTests(unittest.TestCase):
         records = [ROOT / name for name in cfg['record_files']]
         spec = core.revalidation_spec(ROOT, cfg, records, core.superseded_record_sets(ROOT, cfg, records))
         current = implementation_shas()
-        run = {**current, **spec['differing_files']}
-        self.assertTrue(core.validator_only_change(run, current, spec))
-        self.assertNotEqual(spec['formal_registration_sha256'], formal['sha256'])
+        for version in spec['versions']:
+            run = {**current, **version['differing_files']}
+            self.assertIs(core.validator_only_change(run, current, spec), version)
+        self.assertNotIn(formal['sha256'], [v['formal_registration_sha256'] for v in spec['versions']])
         # The user decided both on 2026-12-14 (ledger JD-20261214-v2-three-decisions); the code never chooses them.
         self.assertEqual({k: v['value'] for k, v in cfg['user_decisions'].items()},
                          {'legacy_core_v1_comparison': 'compare_invalid_on_mismatch',
