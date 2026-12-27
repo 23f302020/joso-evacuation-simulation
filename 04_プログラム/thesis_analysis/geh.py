@@ -57,6 +57,8 @@ def read_observed(path: Path) -> list[dict]:
     for row in rows:
         row['begin_sec'], row['end_sec'] = float(row['begin_sec']), float(row['end_sec'])
         row['observed'] = float(row['observed'])
+        if row.get('observed_scaled'):
+            row['observed_scaled'] = float(row['observed_scaled'])
         row['class_id'] = row.get('class_id', '') or ''
     return rows
 
@@ -77,6 +79,9 @@ def geh_rows(observed: list[dict], entries: dict[tuple[str, str], float],
     """
     if any(r['class_id'] for r in observed) and class_map is None:
         raise ValueError('観測台数に車種があります。車ごとの車種の対応表（--class-map）が要ります')
+    unknown = {actor for actor, _ in entries} - set(class_map) if class_map is not None else set()
+    if unknown:
+        raise ValueError(f'車種の対応表に無い車があります: {sorted(unknown)[:5]}')
     passages: Counter = Counter()
     for (actor, edge), time in entries.items():
         for index, r in enumerate(observed):
@@ -86,8 +91,12 @@ def geh_rows(observed: list[dict], entries: dict[tuple[str, str], float],
                 passages[index] += 1
     return [{'edge_id': r['edge_id'], 'begin_sec': r['begin_sec'], 'end_sec': r['end_sec'],
              'class_id': r['class_id'], 'observed': r['observed'], 'run_passages': passages[i],
-             'geh': geh(r['observed'], passages[i])} for i, r in enumerate(observed)]
+             'geh': geh(r['observed'], passages[i]),
+             **({'observed_scaled': r['observed_scaled'], 'geh_scaled': geh(r['observed_scaled'], passages[i]),
+                 'closed_at_start': r.get('closed_at_start', '')} if r.get('observed_scaled') is not None else {})}
+            for i, r in enumerate(observed)]
 
 
-def share_within(rows: list[dict], geh_max: float) -> float:
-    return sum(r['geh'] <= geh_max for r in rows) / len(rows) if rows else math.nan
+def share_within(rows: list[dict], geh_max: float, column: str = 'geh') -> float:
+    values = [r[column] for r in rows if column in r]
+    return sum(v <= geh_max for v in values) / len(values) if values else math.nan

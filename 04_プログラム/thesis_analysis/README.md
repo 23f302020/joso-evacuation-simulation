@@ -218,3 +218,23 @@ v1 で確かめられないこと：`background` の行（tripinfo・edge_observ
 ## 2026-12-21 追記
 
 - 事前記録 §2.6 の追記に合わせ、`pillar1.py` と `config_runV2.json` の参考列に「域外退出を除いた見方」（`type4_left_behind_or_exit_count`・`_rate`）を加えた。判定には使わない。既存のテストに確認を2行足した。
+
+## 2026-12-27 追記（集計の準備。結果の値を見る前）
+
+定義の正本：[副指標の集計定義の事前記録](../../03_研究設計文書/jdrt/常総市JDRT_正規座標別系列_v2_副指標の集計定義_事前記録_20261227.md)。
+`extract`・`judge` の計算と判定は変えていない。上の「未実装の点」と「GEH」の人が用意するもののうち、次の3つを作った。
+
+```powershell
+# 合格した run だけを使う（--ledger は extract・geh・secondary に共通。台帳は読むだけ）
+venv\Scripts\python.exe -m thesis_analysis.cli extract --runs-root <runs> --ledger <r6 の台帳.jsonl> --config ... --out ...
+# 副指標（柱②以外。記述だけ）
+venv\Scripts\python.exe -m thesis_analysis.cli secondary --runs-root <runs> --ledger <台帳> --config thesis_analysis\config_runV2.json --out ...
+# GEH の入力表を作り、C0 の5試行で参考値を出す
+venv\Scripts\python.exe -m thesis_analysis.cli geh-inputs --inputs <sch16a のフォルダ> --closure-version wide --factor 0.8 --out <表の出力先>
+venv\Scripts\python.exe -m thesis_analysis.cli geh --runs-root <runs> --ledger <台帳> --setting C0 --observed <observed.csv> --class-map <class_map.csv> --out ...
+```
+
+- `--ledger`：PASS でない行、同じセルや run の重複、run のフォルダの不足があれば止まる。台帳に無い run は使わない。
+- `geh-inputs` に要るファイル：`hazard.csv`・`admin_closures.csv`・`background_routes.csv`・`background_sampling/summary.json`。
+- 確かめたこと：単体テスト28件（うち新規9件）。`draft15` で作った車種の対応表が、v2 の実行器の関数（`load_for_setting`・`scale_background`・`timed_departures`）で作った13,255台と完全に一致。副指標の列は、完了済みの v1 の12試行で読めた。
+- 確かめていないこと：runV2 の実際の出力での動作。本実験の入力 `sch16a` の内容。
