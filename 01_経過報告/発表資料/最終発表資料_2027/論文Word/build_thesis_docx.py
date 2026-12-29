@@ -400,6 +400,8 @@ def table(doc, rows: list[str], width_mm: float = TEXT_WIDTH_MM):
         return sum(0.5 if ord(ch) < 0x2000 else 1 for ch in x)
 
     def longest_token(x: str) -> float:  # 途中で折り返したくない語の幅
+        if re.fullmatch(r"[\d.]+(／[\d.]+)+", clean_inline(x)):  # 「83.3／83.4」のような組は割らない
+            return units(clean_inline(x)) * 1.2
         toks = [t for t in re.split(r"[（(・／/，、 ）)]", clean_inline(x)) if t]
         return max((sum(1.05 if ch.isascii() and ch.isupper() else 0.72 if ord(ch) < 0x2000 else 1 for ch in t) for t in toks), default=0)
 
@@ -415,8 +417,10 @@ def table(doc, rows: list[str], width_mm: float = TEXT_WIDTH_MM):
         mins.append(int(need * char_tw + pad_tw))
         lens = [units(c) for c in col]
         weights.append(min(0.6 * sum(lens) / len(lens) + 0.4 * max(lens), 45))
-    if sum(mins) > total_tw:  # 入りきらないときは同じ割合で縮める
-        mins = [int(m * total_tw / sum(mins)) for m in mins]
+    if sum(mins) > total_tw:  # 入りきらないときは、条件名の列（1列目）を残して、ほかを同じ割合で縮める
+        first = min(mins[0], total_tw // 3)
+        others = sum(mins[1:]) or 1
+        mins = [first] + [int(m * (total_tw - first) / others) for m in mins[1:]]
     rest = max(total_tw - sum(mins), 0)
     wsum = sum(weights) or 1
     twips = [int(m + rest * w / wsum) for m, w in zip(mins, weights)]
