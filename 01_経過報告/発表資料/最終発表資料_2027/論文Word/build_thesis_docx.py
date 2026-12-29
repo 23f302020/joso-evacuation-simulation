@@ -2,7 +2,7 @@
 
 書式の正本は ../最終論文の形式定義.md 。この中の数値はそこに合わせる。
 使い方（このフォルダで）:
-    uv run --no-project --with python-docx --with pillow python build_thesis_docx.py --out 卒業論文_23F302020_v01.docx
+    uv run --no-project --with python-docx --with pillow python build_thesis_docx.py --out 卒業論文_23F302020_v02.docx
 出力先に同名のファイルがあれば止まる（上書きしない）。草稿は読むだけで書き換えない。
 目次の中身は Word で更新する。
 """
@@ -30,11 +30,16 @@ CHAPTERS = [
     "第1章_序論_本文v02.md",
     "第2章_対象地域と既往研究_本文v02.md",
     "第3章_研究方法_本文v02.md",
+    "第4章_結果_本文v02.md",
+    "第5章_5.1-5.4_考察_本文v02.md",
     "第5章_5.5_限界と適用範囲_本文v02.md",
+    "第6章_結論_本文v02.md",
 ]
 APPENDICES = [
     "付録A_基礎分析と修正履歴_本文v02.md",
     "付録B_入力と計算条件_本文v02.md",
+    "付録C_試行記録と集計方法_本文v02.md",
+    "付録D_道路交通の詳細_本文v02.md",
 ]
 
 TITLE = "河川氾濫時の避難支援におけるデマンド交通の導入価値"
@@ -47,12 +52,12 @@ BODY_PT = 10.5
 LINE_PITCH_PT = 19.45  # 本文の高さ 247mm ÷ 36行
 TEXT_WIDTH_MM = 165
 CHARS_PER_LINE = 40
-FIG_WIDTH_MM = {"図2-1": 120}  # 地図。ほかの図（流れ図）は130mm
+FIG_WIDTH_MM = {"図2-1": 120, "図4-2": 160, "図D-1": 150}  # 地図。ほかの図（流れ図）は130mm
 FIG_DEFAULT_MM = 130
 FIG_MAX_HEIGHT_MM = 200
 WIDE_TABLE_COLS = 7  # これ以上の列の表は横向きのページに置く
 
-CAPTION_RE = re.compile(r"^(図|表)[A-Z]?\d+-\d+　")
+CAPTION_RE = re.compile(r"^(図|表)(?:[A-Z]|\d+)-\d+　")
 NOTE_RE = re.compile(r"^(注\d*：|※\d*)")
 CITE_RE = re.compile(r"［(\d+)］")
 NUMERIC_RE = re.compile(r"^[\d,.\-−–〜~%％±+×／/（）()\s約]*$")
@@ -503,9 +508,8 @@ def main() -> int:
     for name in CHAPTERS:
         path = DRAFT / name
         lines = path.read_text(encoding="utf-8").splitlines()
-        if name.startswith("第5章"):
-            # 草稿は5.5だけなので、章と節の見出しを立てて一段下げる
-            heading(doc, 1, "第5章　考察")
+        if name.startswith("第5章_5.5"):
+            # 5.5 は別ファイル。章の見出しは5.1〜5.4の草稿にあるので、節の見出しだけを立てて一段下げる
             heading(doc, 2, "5.5　分析の限界と結論を当てはめる範囲")
             lines = [l for l in lines if not l.startswith("# ")]
             render_md(doc, lines, path.parent, refs, shift=1)
