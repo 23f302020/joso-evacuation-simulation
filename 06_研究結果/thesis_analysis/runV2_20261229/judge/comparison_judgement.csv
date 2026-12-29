@@ -1,0 +1,511 @@
+comparison,family,target,base,metric,seeds_complete,n_positive,n_negative,n_zero,judgement,mean_difference,mean_target,mean_base,reading_note
+N04-C0,fleet,N04,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.2,430.4,436.6,
+N04-C0,fleet,N04,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.011832061068702316,0.8213740458015267,0.833206106870229,
+N04-C0,fleet,N04,C0,p2_main_timeloss_total_s,True,2,3,0,判別できない,-8829656.822,1592889.222,10422546.044,
+N04-C0,fleet,N04,C0,p2_main_traffic_halting_integral_veh_s,True,2,3,0,判別できない,-8897928.0,592284.0,9490212.0,
+N04-C0,fleet,N04,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.2,430.8,437.0,
+N04-C0,fleet,N04,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.011832061068702316,0.8221374045801527,0.833969465648855,
+N04-C0,fleet,N04,C0,p2_main_timeloss_per_vehicle_s,True,2,3,0,参考（判定しない）,-1649.698066539408,135.4662936451677,1785.1643601845758,
+N04-C0,fleet,N04,C0,p2_main_departdelay_total_s,True,4,1,0,参考（判定しない）,19265.9,31688.3,12422.4,
+N04-C0,fleet,N04,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+N04-C0,fleet,N04,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+N04-C0,fleet,N04,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N04-C0,fleet,N04,C0,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-651.2,103.2,754.4,
+N04-C0,fleet,N04,C0,p2_main_ref_halting_count_integral_veh_s,True,2,3,0,参考（判定しない）,-8897928.0,592284.0,9490212.0,
+N04-C0,fleet,N04,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8837808.0,652404.0,9490212.0,
+N04-C0,fleet,N04,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,4045.186,4045.186,0.0,
+N04-C0,fleet,N04,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,648.0,648.0,0.0,
+N04-C0,fleet,N04,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07-C0,fleet,N07,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.6,430.0,436.6,
+N07-C0,fleet,N07,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.012595419847328237,0.8206106870229007,0.833206106870229,
+N07-C0,fleet,N07,C0,p2_main_timeloss_total_s,True,2,3,0,判別できない,-9026803.18,1395742.864,10422546.044,
+N07-C0,fleet,N07,C0,p2_main_traffic_halting_integral_veh_s,True,2,3,0,判別できない,-9025224.0,464988.0,9490212.0,
+N07-C0,fleet,N07,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.6,430.4,437.0,
+N07-C0,fleet,N07,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.01259541984732826,0.8213740458015267,0.833969465648855,
+N07-C0,fleet,N07,C0,p2_main_timeloss_per_vehicle_s,True,2,3,0,参考（判定しない）,-1666.4689815566287,118.69537862794702,1785.1643601845758,
+N07-C0,fleet,N07,C0,p2_main_departdelay_total_s,True,4,1,0,参考（判定しない）,15189.2,27611.6,12422.4,
+N07-C0,fleet,N07,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+N07-C0,fleet,N07,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+N07-C0,fleet,N07,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07-C0,fleet,N07,C0,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-659.2,95.2,754.4,
+N07-C0,fleet,N07,C0,p2_main_ref_halting_count_integral_veh_s,True,2,3,0,参考（判定しない）,-9025224.0,464988.0,9490212.0,
+N07-C0,fleet,N07,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8904048.0,586164.0,9490212.0,
+N07-C0,fleet,N07,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,5060.722,5060.722,0.0,
+N07-C0,fleet,N07,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1140.0,1140.0,0.0,
+N07-C0,fleet,N07,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N11-C0,fleet,N11,C0,type4_left_behind_count,True,2,3,0,判別できない,-5.8,430.8,436.6,
+N11-C0,fleet,N11,C0,type4_left_behind_rate,True,2,3,0,判別できない,-0.011068702290076327,0.8221374045801527,0.833206106870229,
+N11-C0,fleet,N11,C0,p2_main_timeloss_total_s,True,3,2,0,判別できない,-4052165.812000001,6370380.232,10422546.044,
+N11-C0,fleet,N11,C0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-4036476.0,5453736.0,9490212.0,
+N11-C0,fleet,N11,C0,type4_left_behind_or_exit_count,True,2,3,0,参考（判定しない）,-5.8,431.2,437.0,
+N11-C0,fleet,N11,C0,type4_left_behind_or_exit_rate,True,2,3,0,参考（判定しない）,-0.011068702290076348,0.8229007633587786,0.833969465648855,
+N11-C0,fleet,N11,C0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,-922.4837082440141,862.6806519405617,1785.1643601845758,
+N11-C0,fleet,N11,C0,p2_main_departdelay_total_s,True,5,0,0,参考（判定しない）,10149.2,22571.6,12422.4,
+N11-C0,fleet,N11,C0,p2_main_unrecorded_pending_total,True,1,2,2,参考（判定しない）,-982.2,1466.4,2448.6,
+N11-C0,fleet,N11,C0,p2_main_unrecorded_pending_wait_total_s,True,1,2,2,参考（判定しない）,-7497659.9,8619546.6,16117206.5,
+N11-C0,fleet,N11,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N11-C0,fleet,N11,C0,p2_main_traffic_halting_max,True,4,1,0,参考（判定しない）,-274.2,480.2,754.4,
+N11-C0,fleet,N11,C0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-4036476.0,5453736.0,9490212.0,
+N11-C0,fleet,N11,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-3830184.0,5660028.0,9490212.0,
+N11-C0,fleet,N11,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,27612.016,27612.016,0.0,
+N11-C0,fleet,N11,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,19224.0,19224.0,0.0,
+N11-C0,fleet,N11,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N14-C0,fleet,N14,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.8,429.8,436.6,
+N14-C0,fleet,N14,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.012977099236641232,0.8202290076335877,0.833206106870229,
+N14-C0,fleet,N14,C0,p2_main_timeloss_total_s,True,3,2,0,判別できない,-8909752.602,1512793.442,10422546.044,
+N14-C0,fleet,N14,C0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-8947008.0,543204.0,9490212.0,
+N14-C0,fleet,N14,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.8,430.2,437.0,
+N14-C0,fleet,N14,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.012977099236641254,0.8209923664122137,0.833969465648855,
+N14-C0,fleet,N14,C0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,-1656.5334063066136,128.63095387796224,1785.1643601845758,
+N14-C0,fleet,N14,C0,p2_main_departdelay_total_s,True,5,0,0,参考（判定しない）,22979.7,35402.1,12422.4,
+N14-C0,fleet,N14,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+N14-C0,fleet,N14,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+N14-C0,fleet,N14,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N14-C0,fleet,N14,C0,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,-649.6,104.8,754.4,
+N14-C0,fleet,N14,C0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8947008.0,543204.0,9490212.0,
+N14-C0,fleet,N14,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8677380.0,812832.0,9490212.0,
+N14-C0,fleet,N14,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,5583.518,5583.518,0.0,
+N14-C0,fleet,N14,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1356.0,1356.0,0.0,
+N14-C0,fleet,N14,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N21-C0,fleet,N21,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.6,430.0,436.6,
+N21-C0,fleet,N21,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.01259541984732826,0.8206106870229007,0.833206106870229,
+N21-C0,fleet,N21,C0,p2_main_timeloss_total_s,True,3,2,0,判別できない,-9046949.870000001,1375596.1739999999,10422546.044,
+N21-C0,fleet,N21,C0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-9032748.0,457464.0,9490212.0,
+N21-C0,fleet,N21,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.6,430.4,437.0,
+N21-C0,fleet,N21,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.012595419847328282,0.8213740458015267,0.833969465648855,
+N21-C0,fleet,N21,C0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,-1668.195032861205,116.96932732337078,1785.1643601845758,
+N21-C0,fleet,N21,C0,p2_main_departdelay_total_s,True,5,0,0,参考（判定しない）,11957.1,24379.5,12422.4,
+N21-C0,fleet,N21,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+N21-C0,fleet,N21,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+N21-C0,fleet,N21,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N21-C0,fleet,N21,C0,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,-657.8,96.6,754.4,
+N21-C0,fleet,N21,C0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-9032748.0,457464.0,9490212.0,
+N21-C0,fleet,N21,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8609040.0,881172.0,9490212.0,
+N21-C0,fleet,N21,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,5022.406,5022.406,0.0,
+N21-C0,fleet,N21,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1092.0,1092.0,0.0,
+N21-C0,fleet,N21,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+P07-N07,operation,P07,N07,type4_left_behind_count,True,1,0,4,判別できない,0.2,430.2,430.0,
+P07-N07,operation,P07,N07,type4_left_behind_rate,True,1,0,4,判別できない,0.00038167938931297216,0.8209923664122137,0.8206106870229007,
+P07-N07,operation,P07,N07,p2_main_timeloss_total_s,True,1,4,0,判別できない,-76805.76400000001,1318937.1,1395742.864,
+P07-N07,operation,P07,N07,p2_main_traffic_halting_integral_veh_s,True,1,4,0,判別できない,-47892.0,417096.0,464988.0,
+P07-N07,operation,P07,N07,type4_left_behind_or_exit_count,True,1,0,4,参考（判定しない）,0.2,430.6,430.4,
+P07-N07,operation,P07,N07,type4_left_behind_or_exit_rate,True,1,0,4,参考（判定しない）,0.00038167938931297216,0.8217557251908397,0.8213740458015267,
+P07-N07,operation,P07,N07,p2_main_timeloss_per_vehicle_s,True,1,4,0,参考（判定しない）,-6.539324952229402,112.15605367571763,118.69537862794702,
+P07-N07,operation,P07,N07,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-1918.8,25692.8,27611.6,
+P07-N07,operation,P07,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+P07-N07,operation,P07,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+P07-N07,operation,P07,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+P07-N07,operation,P07,N07,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-11.8,83.4,95.2,
+P07-N07,operation,P07,N07,p2_main_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-47892.0,417096.0,464988.0,
+P07-N07,operation,P07,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-45876.0,540288.0,586164.0,
+P07-N07,operation,P07,N07,p2_drt_timeloss_total_s,True,2,3,0,参考（判定しない）,-145.48999999999995,4915.232,5060.722,
+P07-N07,operation,P07,N07,p2_drt_traffic_halting_integral_veh_s,True,3,2,0,参考（判定しない）,48.0,1188.0,1140.0,
+P07-N07,operation,P07,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+P07-C0,operation,P07,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.4,430.2,436.6,
+P07-C0,operation,P07,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.012213740458015265,0.8209923664122137,0.833206106870229,
+P07-C0,operation,P07,C0,p2_main_timeloss_total_s,True,3,2,0,判別できない,-9103608.944,1318937.1,10422546.044,
+P07-C0,operation,P07,C0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-9073116.0,417096.0,9490212.0,
+P07-C0,operation,P07,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.4,430.6,437.0,
+P07-C0,operation,P07,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.012213740458015288,0.8217557251908397,0.833969465648855,
+P07-C0,operation,P07,C0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,-1673.0083065088581,112.15605367571763,1785.1643601845758,
+P07-C0,operation,P07,C0,p2_main_departdelay_total_s,True,5,0,0,参考（判定しない）,13270.4,25692.8,12422.4,
+P07-C0,operation,P07,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+P07-C0,operation,P07,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+P07-C0,operation,P07,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+P07-C0,operation,P07,C0,p2_main_traffic_halting_max,True,1,4,0,参考（判定しない）,-671.0,83.4,754.4,
+P07-C0,operation,P07,C0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-9073116.0,417096.0,9490212.0,
+P07-C0,operation,P07,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8949924.0,540288.0,9490212.0,
+P07-C0,operation,P07,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,4915.232,4915.232,0.0,
+P07-C0,operation,P07,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1188.0,1188.0,0.0,
+P07-C0,operation,P07,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+Q07-N07,operation,Q07,N07,type4_left_behind_count,True,1,0,4,判別できない,0.4,430.4,430.0,
+Q07-N07,operation,Q07,N07,type4_left_behind_rate,True,1,0,4,判別できない,0.0007633587786259443,0.8213740458015267,0.8206106870229007,
+Q07-N07,operation,Q07,N07,p2_main_timeloss_total_s,True,2,1,2,判別できない,2996886.714,4392629.578,1395742.864,
+Q07-N07,operation,Q07,N07,p2_main_traffic_halting_integral_veh_s,True,2,1,2,判別できない,2978484.0,3443472.0,464988.0,
+Q07-N07,operation,Q07,N07,type4_left_behind_or_exit_count,True,1,0,4,参考（判定しない）,0.4,430.8,430.4,
+Q07-N07,operation,Q07,N07,type4_left_behind_or_exit_rate,True,1,0,4,参考（判定しない）,0.0007633587786259443,0.8221374045801527,0.8213740458015267,
+Q07-N07,operation,Q07,N07,p2_main_timeloss_per_vehicle_s,True,2,1,2,参考（判定しない）,374.8214208968098,493.51679952475683,118.69537862794702,
+Q07-N07,operation,Q07,N07,p2_main_departdelay_total_s,True,1,2,2,参考（判定しない）,-3001.1,24610.5,27611.6,
+Q07-N07,operation,Q07,N07,p2_main_unrecorded_pending_total,True,1,0,4,参考（判定しない）,707.6,707.6,0.0,
+Q07-N07,operation,Q07,N07,p2_main_unrecorded_pending_wait_total_s,True,1,0,4,参考（判定しない）,2971960.7,2971960.7,0.0,
+Q07-N07,operation,Q07,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+Q07-N07,operation,Q07,N07,p2_main_traffic_halting_max,True,1,1,3,参考（判定しない）,338.6,433.8,95.2,
+Q07-N07,operation,Q07,N07,p2_main_ref_halting_count_integral_veh_s,True,2,1,2,参考（判定しない）,2978484.0,3443472.0,464988.0,
+Q07-N07,operation,Q07,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,2,1,2,参考（判定しない）,2978712.0,3564876.0,586164.0,
+Q07-N07,operation,Q07,N07,p2_drt_timeloss_total_s,True,1,2,2,参考（判定しない）,10380.635999999999,15441.358,5060.722,
+Q07-N07,operation,Q07,N07,p2_drt_traffic_halting_integral_veh_s,True,1,2,2,参考（判定しない）,7860.0,9000.0,1140.0,
+Q07-N07,operation,Q07,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+Q07-C0,operation,Q07,C0,type4_left_behind_count,True,1,4,0,判別できない,-6.2,430.4,436.6,
+Q07-C0,operation,Q07,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.011832061068702293,0.8213740458015267,0.833206106870229,
+Q07-C0,operation,Q07,C0,p2_main_timeloss_total_s,True,2,3,0,判別できない,-6029916.466,4392629.578,10422546.044,
+Q07-C0,operation,Q07,C0,p2_main_traffic_halting_integral_veh_s,True,2,3,0,判別できない,-6046740.0,3443472.0,9490212.0,
+Q07-C0,operation,Q07,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-6.2,430.8,437.0,
+Q07-C0,operation,Q07,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.011832061068702316,0.8221374045801527,0.833969465648855,
+Q07-C0,operation,Q07,C0,p2_main_timeloss_per_vehicle_s,True,2,3,0,参考（判定しない）,-1291.647560659819,493.51679952475683,1785.1643601845758,
+Q07-C0,operation,Q07,C0,p2_main_departdelay_total_s,True,3,2,0,参考（判定しない）,12188.1,24610.5,12422.4,
+Q07-C0,operation,Q07,C0,p2_main_unrecorded_pending_total,True,1,2,2,参考（判定しない）,-1741.0,707.6,2448.6,
+Q07-C0,operation,Q07,C0,p2_main_unrecorded_pending_wait_total_s,True,1,2,2,参考（判定しない）,-13145245.8,2971960.7,16117206.5,
+Q07-C0,operation,Q07,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+Q07-C0,operation,Q07,C0,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-320.6,433.8,754.4,
+Q07-C0,operation,Q07,C0,p2_main_ref_halting_count_integral_veh_s,True,2,3,0,参考（判定しない）,-6046740.0,3443472.0,9490212.0,
+Q07-C0,operation,Q07,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-5925336.0,3564876.0,9490212.0,
+Q07-C0,operation,Q07,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,15441.358,15441.358,0.0,
+Q07-C0,operation,Q07,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,9000.0,9000.0,0.0,
+Q07-C0,operation,Q07,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+W07-N07,operation,W07,N07,type4_left_behind_count,True,0,1,4,判別できない,-0.4,429.6,430.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,type4_left_behind_rate,True,0,1,4,判別できない,-0.0007633587786259666,0.8198473282442749,0.8206106870229007,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_timeloss_total_s,True,0,0,5,判別できない,0.0,1395742.864,1395742.864,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_traffic_halting_integral_veh_s,True,0,0,5,判別できない,0.0,464988.0,464988.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,type4_left_behind_or_exit_count,True,0,1,4,参考（判定しない）,-0.4,430.0,430.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,type4_left_behind_or_exit_rate,True,0,1,4,参考（判定しない）,-0.0007633587786259666,0.8206106870229007,0.8213740458015267,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_timeloss_per_vehicle_s,True,0,0,5,参考（判定しない）,0.0,118.69537862794702,118.69537862794702,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_departdelay_total_s,True,0,0,5,参考（判定しない）,0.0,27611.6,27611.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_traffic_halting_max,True,0,0,5,参考（判定しない）,0.0,95.2,95.2,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_ref_halting_count_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,464988.0,464988.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,586164.0,586164.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_drt_timeloss_total_s,True,0,0,5,参考（判定しない）,0.0,5060.722,5060.722,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_drt_traffic_halting_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,1140.0,1140.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-N07,operation,W07,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,type4_left_behind_count,True,1,4,0,判別できない,-7.0,429.6,436.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.013358778625954203,0.8198473282442749,0.833206106870229,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_timeloss_total_s,True,2,3,0,判別できない,-9026803.18,1395742.864,10422546.044,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_traffic_halting_integral_veh_s,True,2,3,0,判別できない,-9025224.0,464988.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-7.0,430.0,437.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.013358778625954226,0.8206106870229007,0.833969465648855,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_timeloss_per_vehicle_s,True,2,3,0,参考（判定しない）,-1666.4689815566287,118.69537862794702,1785.1643601845758,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_departdelay_total_s,True,4,1,0,参考（判定しない）,15189.2,27611.6,12422.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-659.2,95.2,754.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_ref_halting_count_integral_veh_s,True,2,3,0,参考（判定しない）,-9025224.0,464988.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8904048.0,586164.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,5060.722,5060.722,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1140.0,1140.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+W07-C0,operation,W07,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,type4_left_behind_count,True,0,2,3,判別できない,-0.6,429.4,430.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,type4_left_behind_rate,True,0,2,3,判別できない,-0.0011450381679389387,0.8194656488549619,0.8206106870229007,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_timeloss_total_s,True,1,4,0,判別できない,-72846.96600000001,1322895.898,1395742.864,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_traffic_halting_integral_veh_s,True,1,4,0,判別できない,-43440.0,421548.0,464988.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,type4_left_behind_or_exit_count,True,0,2,3,参考（判定しない）,-0.6,429.8,430.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,type4_left_behind_or_exit_rate,True,0,2,3,参考（判定しない）,-0.0011450381679389387,0.8202290076335877,0.8213740458015267,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_timeloss_per_vehicle_s,True,1,4,0,参考（判定しない）,-6.20046506517563,112.4949135627714,118.69537862794702,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-1939.6,25672.0,27611.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-13.8,81.4,95.2,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-43440.0,421548.0,464988.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-41172.0,544992.0,586164.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_drt_timeloss_total_s,True,2,3,0,参考（判定しない）,-206.25200000000004,4854.47,5060.722,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_drt_traffic_halting_integral_veh_s,True,3,2,0,参考（判定しない）,12.0,1152.0,1140.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N07,operation,PQW07,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,type4_left_behind_count,True,1,4,0,判別できない,-7.2,429.4,436.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,type4_left_behind_rate,True,1,4,0,判別できない,-0.013740458015267177,0.8194656488549619,0.833206106870229,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_timeloss_total_s,True,3,2,0,判別できない,-9099650.146,1322895.898,10422546.044,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-9068664.0,421548.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-7.2,429.8,437.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.013740458015267198,0.8202290076335877,0.833969465648855,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,-1672.6694466218044,112.4949135627714,1785.1643601845758,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_departdelay_total_s,True,5,0,0,参考（判定しない）,13249.6,25672.0,12422.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_traffic_halting_max,True,1,4,0,参考（判定しない）,-673.0,81.4,754.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-9068664.0,421548.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-8945220.0,544992.0,9490212.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,4854.47,4854.47,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1152.0,1152.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-C0,operation,PQW07,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+C0_HL-C0,sensitivity,C0_HL,C0,type4_left_behind_count,True,5,0,0,一貫して増加,75.6,512.2,436.6,
+C0_HL-C0,sensitivity,C0_HL,C0,type4_left_behind_rate,True,2,3,0,判別できない,-0.00036057841494445685,0.8328455284552846,0.833206106870229,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_timeloss_total_s,True,5,0,0,一貫して増加,17844925.768,28267471.812,10422546.044,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_traffic_halting_integral_veh_s,True,5,0,0,一貫して増加,17532264.0,27022476.0,9490212.0,
+C0_HL-C0,sensitivity,C0_HL,C0,type4_left_behind_or_exit_count,True,5,0,0,参考（判定しない）,75.6,512.6,437.0,
+C0_HL-C0,sensitivity,C0_HL,C0,type4_left_behind_or_exit_rate,True,2,3,0,参考（判定しない）,-0.000473530689505397,0.8334959349593496,0.833969465648855,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_timeloss_per_vehicle_s,True,5,0,0,参考（判定しない）,3395.255573639574,5180.41993382415,1785.1643601845758,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-6849.6,5572.8,12422.4,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_unrecorded_pending_total,True,5,0,0,参考（判定しない）,5937.6,8386.2,2448.6,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_unrecorded_pending_wait_total_s,True,5,0,0,参考（判定しない）,47907532.1,64024738.6,16117206.5,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_unrecorded_background_not_inserted,True,5,0,0,参考（判定しない）,383.0,2341.0,1958.0,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_traffic_halting_max,True,5,0,0,参考（判定しない）,1076.4,1830.8,754.4,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,17532264.0,27022476.0,9490212.0,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,17532264.0,27022476.0,9490212.0,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_drt_timeloss_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_drt_traffic_halting_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_HL-C0,sensitivity,C0_HL,C0,p2_main_unrecorded_other_total,True,1,1,3,参考（判定しない）,0.0,582.0,582.0,
+C0_HH-C0,sensitivity,C0_HH,C0,type4_left_behind_count,True,0,5,0,一貫して減少,-69.6,367.0,436.6,
+C0_HH-C0,sensitivity,C0_HH,C0,type4_left_behind_rate,True,2,3,0,判別できない,-0.001006560384968247,0.8321995464852607,0.833206106870229,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-9859269.765999999,563276.2779999999,10422546.044,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-9453708.0,36504.0,9490212.0,
+C0_HH-C0,sensitivity,C0_HH,C0,type4_left_behind_or_exit_count,True,0,5,0,参考（判定しない）,-69.6,367.4,437.0,
+C0_HH-C0,sensitivity,C0_HH,C0,type4_left_behind_or_exit_rate,True,2,3,0,参考（判定しない）,-0.0008628896851361478,0.8331065759637188,0.833969465648855,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-1726.6565487899372,58.50781139463859,1785.1643601845758,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-8144.3,4278.1,12422.4,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-2448.6,0.0,2448.6,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-16117206.5,0.0,16117206.5,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_unrecorded_background_not_inserted,True,0,5,0,参考（判定しない）,-350.0,1608.0,1958.0,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-740.4,14.0,754.4,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-9453708.0,36504.0,9490212.0,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-9453708.0,36504.0,9490212.0,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_drt_timeloss_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_drt_traffic_halting_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_HH-C0,sensitivity,C0_HH,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_HL-N07,sensitivity,N07_HL,N07,type4_left_behind_count,True,5,0,0,一貫して増加,80.0,510.0,430.0,
+N07_HL-N07,sensitivity,N07_HL,N07,type4_left_behind_rate,True,3,2,0,判別できない,0.008657605660026046,0.8292682926829268,0.8206106870229007,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_timeloss_total_s,True,5,0,0,一貫して増加,27370679.022,28766421.886,1395742.864,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_traffic_halting_integral_veh_s,True,5,0,0,一貫して増加,27037596.0,27502584.0,464988.0,
+N07_HL-N07,sensitivity,N07_HL,N07,type4_left_behind_or_exit_count,True,5,0,0,参考（判定しない）,80.0,510.4,430.4,
+N07_HL-N07,sensitivity,N07_HL,N07,type4_left_behind_or_exit_rate,True,3,2,0,参考（判定しない）,0.008544653385465128,0.8299186991869919,0.8213740458015267,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_timeloss_per_vehicle_s,True,5,0,0,参考（判定しない）,5296.993187278117,5415.688565906064,118.69537862794702,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_departdelay_total_s,True,2,3,0,参考（判定しない）,-13878.8,13732.8,27611.6,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_unrecorded_pending_total,True,5,0,0,参考（判定しない）,8550.8,8550.8,0.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_unrecorded_pending_wait_total_s,True,5,0,0,参考（判定しない）,65855768.2,65855768.2,0.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_unrecorded_background_not_inserted,True,5,0,0,参考（判定しない）,383.0,2341.0,1958.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_traffic_halting_max,True,5,0,0,参考（判定しない）,1721.4,1816.6,95.2,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,27037596.0,27502584.0,464988.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,27023976.0,27610140.0,586164.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,77543.888,82604.61,5060.722,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,74580.0,75720.0,1140.0,
+N07_HL-N07,sensitivity,N07_HL,N07,p2_main_unrecorded_other_total,True,1,1,3,参考（判定しない）,0.0,582.0,582.0,
+N07_HH-N07,sensitivity,N07_HH,N07,type4_left_behind_count,True,0,5,0,一貫して減少,-70.4,359.6,430.0,
+N07_HH-N07,sensitivity,N07_HH,N07,type4_left_behind_rate,True,2,3,0,判別できない,-0.005191185889113959,0.8154195011337868,0.8206106870229007,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-827502.898,568239.966,1395742.864,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-428556.0,36432.0,464988.0,
+N07_HH-N07,sensitivity,N07_HH,N07,type4_left_behind_or_exit_count,True,0,5,0,参考（判定しない）,-70.4,360.0,430.4,
+N07_HH-N07,sensitivity,N07_HH,N07,type4_left_behind_or_exit_rate,True,2,3,0,参考（判定しない）,-0.005047515189281859,0.8163265306122449,0.8213740458015267,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-59.6705160745454,59.02486255340163,118.69537862794702,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_departdelay_total_s,True,0,5,0,参考（判定しない）,-23303.4,4308.2,27611.6,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_unrecorded_background_not_inserted,True,0,5,0,参考（判定しない）,-350.0,1608.0,1958.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-82.8,12.4,95.2,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-428556.0,36432.0,464988.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-420456.0,165708.0,586164.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_drt_timeloss_total_s,True,0,5,0,参考（判定しない）,-2005.3360000000002,3055.386,5060.722,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_drt_traffic_halting_integral_veh_s,True,0,5,0,参考（判定しない）,-924.0,216.0,1140.0,
+N07_HH-N07,sensitivity,N07_HH,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+C0_T0-C0,sensitivity,C0_T0,C0,type4_left_behind_count,True,2,0,3,判別できない,0.8,437.4,436.6,
+C0_T0-C0,sensitivity,C0_T0,C0,type4_left_behind_rate,True,2,0,3,判別できない,0.0015267175572518886,0.8347328244274809,0.833206106870229,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_timeloss_total_s,True,1,4,0,判別できない,-5807810.988,4614735.056,10422546.044,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_traffic_halting_integral_veh_s,True,1,4,0,判別できない,-5780940.0,3709272.0,9490212.0,
+C0_T0-C0,sensitivity,C0_T0,C0,type4_left_behind_or_exit_count,True,2,0,3,参考（判定しない）,0.8,437.8,437.0,
+C0_T0-C0,sensitivity,C0_T0,C0,type4_left_behind_or_exit_rate,True,2,0,3,参考（判定しない）,0.0015267175572518886,0.8354961832061069,0.833969465648855,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_timeloss_per_vehicle_s,True,1,4,0,参考（判定しない）,-1218.555825754537,566.6085344300386,1785.1643601845758,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_departdelay_total_s,True,3,2,0,参考（判定しない）,4990.0,17412.4,12422.4,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_unrecorded_pending_total,True,0,2,3,参考（判定しない）,-1609.0,839.6,2448.6,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_unrecorded_pending_wait_total_s,True,0,2,3,参考（判定しない）,-12106382.0,4010824.5,16117206.5,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-338.4,416.0,754.4,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-5780940.0,3709272.0,9490212.0,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,1,4,0,参考（判定しない）,-5780940.0,3709272.0,9490212.0,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_drt_timeloss_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_drt_traffic_halting_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+C0_T0-C0,sensitivity,C0_T0,C0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_T0-N07,sensitivity,N07_T0,N07,type4_left_behind_count,True,2,2,1,判別できない,0.2,430.2,430.0,
+N07_T0-N07,sensitivity,N07_T0,N07,type4_left_behind_rate,True,2,2,1,判別できない,0.00038167938931297216,0.8209923664122137,0.8206106870229007,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_timeloss_total_s,True,3,2,0,判別できない,9793549.094,11189291.958,1395742.864,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,9719244.0,10184232.0,464988.0,
+N07_T0-N07,sensitivity,N07_T0,N07,type4_left_behind_or_exit_count,True,2,2,1,参考（判定しない）,0.2,430.6,430.4,
+N07_T0-N07,sensitivity,N07_T0,N07,type4_left_behind_or_exit_rate,True,2,2,1,参考（判定しない）,0.00038167938931297216,0.8217557251908397,0.8213740458015267,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,1330.7429454604255,1449.4383240883726,118.69537862794702,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-7684.4,19927.2,27611.6,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_unrecorded_pending_total,True,3,0,2,参考（判定しない）,2393.4,2393.4,0.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_unrecorded_pending_wait_total_s,True,3,0,2,参考（判定しない）,11416804.8,11416804.8,0.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,1012.6,1107.8,95.2,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,9719244.0,10184232.0,464988.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,9720756.0,10306920.0,586164.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,37429.678,42490.399999999994,5060.722,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_drt_traffic_halting_integral_veh_s,True,4,1,0,参考（判定しない）,34188.0,35328.0,1140.0,
+N07_T0-N07,sensitivity,N07_T0,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_X50-N07,sensitivity,N07_X50,N07,type4_left_behind_count,True,0,0,5,判別できない,0.0,430.0,430.0,
+N07_X50-N07,sensitivity,N07_X50,N07,type4_left_behind_rate,True,0,0,5,判別できない,0.0,0.8206106870229007,0.8206106870229007,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_timeloss_total_s,True,0,0,5,判別できない,0.0,1395742.864,1395742.864,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_traffic_halting_integral_veh_s,True,0,0,5,判別できない,0.0,464988.0,464988.0,
+N07_X50-N07,sensitivity,N07_X50,N07,type4_left_behind_or_exit_count,True,0,0,5,参考（判定しない）,0.0,430.4,430.4,
+N07_X50-N07,sensitivity,N07_X50,N07,type4_left_behind_or_exit_rate,True,0,0,5,参考（判定しない）,0.0,0.8213740458015267,0.8213740458015267,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_timeloss_per_vehicle_s,True,0,0,5,参考（判定しない）,0.0,118.69537862794702,118.69537862794702,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_departdelay_total_s,True,0,0,5,参考（判定しない）,0.0,27611.6,27611.6,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_traffic_halting_max,True,0,0,5,参考（判定しない）,0.0,95.2,95.2,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_ref_halting_count_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,464988.0,464988.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,586164.0,586164.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_drt_timeloss_total_s,True,0,0,5,参考（判定しない）,0.0,5060.722,5060.722,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_drt_traffic_halting_integral_veh_s,True,0,0,5,参考（判定しない）,0.0,1140.0,1140.0,
+N07_X50-N07,sensitivity,N07_X50,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,type4_left_behind_count,True,0,5,0,一貫して減少,-8.8,421.2,430.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,type4_left_behind_rate,True,0,5,0,一貫して減少,-0.01679389312977102,0.8038167938931298,0.8206106870229007,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_timeloss_total_s,True,3,2,0,判別できない,1027177.886,2422920.75,1395742.864,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,1053636.0,1518624.0,464988.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,type4_left_behind_or_exit_count,True,0,5,0,参考（判定しない）,-8.8,421.6,430.4,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,type4_left_behind_or_exit_rate,True,0,5,0,参考（判定しない）,-0.016793893129770997,0.8045801526717558,0.8213740458015267,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,110.06174849713403,228.75712712508107,118.69537862794702,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_departdelay_total_s,True,3,2,0,参考（判定しない）,3708.1,31319.7,27611.6,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_unrecorded_pending_total,True,1,0,4,参考（判定しない）,392.6,392.6,0.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_unrecorded_pending_wait_total_s,True,1,0,4,参考（判定しない）,2361884.8,2361884.8,0.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,61.4,156.6,95.2,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,1053636.0,1518624.0,464988.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,1054980.0,1641144.0,586164.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_drt_timeloss_total_s,True,4,1,0,参考（判定しない）,1527.6179999999997,6588.34,5060.722,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,1692.0,2832.0,1140.0,
+N07_K1H30-N07,sensitivity,N07_K1H30,N07,p2_main_unrecorded_other_total,True,0,5,0,参考（判定しない）,-41.2,540.8,582.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,type4_left_behind_count,True,1,4,0,判別できない,-1.4,428.6,430.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,type4_left_behind_rate,True,1,4,0,判別できない,-0.002671755725190872,0.8179389312977099,0.8206106870229007,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-575629.722,820113.142,1395742.864,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-390792.0,74196.0,464988.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,type4_left_behind_or_exit_count,True,1,4,0,参考（判定しない）,-1.4,429.0,430.4,
+N07_K7N-N07,sensitivity,N07_K7N,N07,type4_left_behind_or_exit_rate,True,1,4,0,参考（判定しない）,-0.0026717557251908497,0.8187022900763359,0.8213740458015267,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-53.56773011477806,65.12764851316898,118.69537862794702,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_departdelay_total_s,True,0,5,0,参考（判定しない）,-19492.2,8119.4,27611.6,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_unrecorded_background_not_inserted,True,0,5,0,参考（判定しない）,-44.0,1914.0,1958.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-78.2,17.0,95.2,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-390792.0,74196.0,464988.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-388860.0,197304.0,586164.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_drt_timeloss_total_s,True,2,3,0,参考（判定しない）,-291.558,4769.164,5060.722,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_drt_traffic_halting_integral_veh_s,True,0,5,0,参考（判定しない）,-648.0,492.0,1140.0,
+N07_K7N-N07,sensitivity,N07_K7N,N07,p2_main_unrecorded_other_total,True,0,5,0,参考（判定しない）,-13.2,568.8,582.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,type4_left_behind_count,True,2,2,1,判別できない,0.2,430.2,430.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,type4_left_behind_rate,True,2,2,1,判別できない,0.00038167938931297216,0.8209923664122137,0.8206106870229007,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_timeloss_total_s,True,5,0,0,一貫して増加,10653232.244,12048975.108,1395742.864,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_traffic_halting_integral_veh_s,True,5,0,0,一貫して増加,10675320.0,11140308.0,464988.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,type4_left_behind_or_exit_count,True,2,2,1,参考（判定しない）,0.2,430.6,430.4,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,type4_left_behind_or_exit_rate,True,2,2,1,参考（判定しない）,0.00038167938931297216,0.8217557251908397,0.8213740458015267,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_timeloss_per_vehicle_s,True,5,0,0,参考（判定しない）,1866.4280275403216,1985.1234061682685,118.69537862794702,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,13109.3,40720.9,27611.6,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_unrecorded_pending_total,True,5,0,0,参考（判定しない）,4485.0,4485.0,0.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_unrecorded_pending_wait_total_s,True,5,0,0,参考（判定しない）,38254854.8,38254854.8,0.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_unrecorded_background_not_inserted,True,0,5,0,参考（判定しない）,-1552.0,406.0,1958.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_traffic_halting_max,True,5,0,0,参考（判定しない）,581.8,677.0,95.2,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,10675320.0,11140308.0,464988.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,10682868.0,11269032.0,586164.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,63150.689999999995,68211.412,5060.722,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,59916.0,61056.0,1140.0,
+N07_K7X13-N07,sensitivity,N07_K7X13,N07,p2_main_unrecorded_other_total,True,0,5,0,参考（判定しない）,-35.6,546.4,582.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,type4_left_behind_count,True,0,4,1,判別できない,-1.6,428.4,430.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,type4_left_behind_rate,True,0,4,1,判別できない,-0.003053435114503844,0.8175572519083969,0.8206106870229007,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-621303.394,774439.47,1395742.864,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-390120.0,74868.0,464988.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,type4_left_behind_or_exit_count,True,0,4,1,参考（判定しない）,-1.6,428.8,430.4,
+N07_LV71-N07,sensitivity,N07_LV71,N07,type4_left_behind_or_exit_rate,True,0,4,1,参考（判定しない）,-0.003053435114503822,0.8183206106870229,0.8213740458015267,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-52.831786103584825,65.8635925243622,118.69537862794702,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_departdelay_total_s,True,0,5,0,参考（判定しない）,-23112.8,4498.8,27611.6,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-74.2,21.0,95.2,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-390120.0,74868.0,464988.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-388380.0,197784.0,586164.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_drt_timeloss_total_s,True,3,2,0,参考（判定しない）,-111.72599999999984,4948.996,5060.722,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_drt_traffic_halting_integral_veh_s,True,0,5,0,参考（判定しない）,-564.0,576.0,1140.0,
+N07_LV71-N07,sensitivity,N07_LV71,N07,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,type4_left_behind_count,True,0,3,2,判別できない,-2.2,510.0,512.2,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,type4_left_behind_rate,True,0,3,2,判別できない,-0.003577235772357734,0.8292682926829268,0.8328455284552846,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_timeloss_total_s,True,3,2,0,判別できない,498950.07399999874,28766421.886,28267471.812,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,480108.0,27502584.0,27022476.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,type4_left_behind_or_exit_count,True,0,3,2,参考（判定しない）,-2.2,510.4,512.6,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,type4_left_behind_or_exit_rate,True,0,3,2,参考（判定しない）,-0.003577235772357734,0.8299186991869919,0.8334959349593496,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,235.26863208191426,5415.688565906064,5180.41993382415,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_departdelay_total_s,True,4,1,0,参考（判定しない）,8160.0,13732.8,5572.8,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_unrecorded_pending_total,True,3,2,0,参考（判定しない）,164.6,8550.8,8386.2,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_unrecorded_pending_wait_total_s,True,3,2,0,参考（判定しない）,1831029.6,65855768.2,64024738.6,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,2341.0,2341.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,-14.2,1816.6,1830.8,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,480108.0,27502584.0,27022476.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_with_drt_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,587664.0,27610140.0,27022476.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,82604.61,82604.61,0.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,75720.0,75720.0,0.0,
+N07_HL-C0_HL,sensitivity_fleet_effect,N07_HL,C0_HL,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,type4_left_behind_count,True,0,5,0,一貫して減少,-7.4,359.6,367.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,type4_left_behind_rate,True,0,5,0,一貫して減少,-0.016780045351473948,0.8154195011337868,0.8321995464852607,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_timeloss_total_s,True,3,2,0,判別できない,4963.688000000036,568239.966,563276.2779999999,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,-72.0,36432.0,36504.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,type4_left_behind_or_exit_count,True,0,5,0,参考（判定しない）,-7.4,360.0,367.4,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,type4_left_behind_or_exit_rate,True,0,5,0,参考（判定しない）,-0.016780045351473972,0.8163265306122449,0.8331065759637188,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,0.5170511587630457,59.02486255340163,58.50781139463859,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_departdelay_total_s,True,4,1,0,参考（判定しない）,30.1,4308.2,4278.1,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1608.0,1608.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_traffic_halting_max,True,1,4,0,参考（判定しない）,-1.6,12.4,14.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,-72.0,36432.0,36504.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_with_drt_ref_halting_count_integral_veh_s,True,5,0,0,参考（判定しない）,129204.0,165708.0,36504.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,3055.386,3055.386,0.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,216.0,216.0,0.0,
+N07_HH-C0_HH,sensitivity_fleet_effect,N07_HH,C0_HH,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,type4_left_behind_count,True,0,5,0,一貫して減少,-7.2,430.2,437.4,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,type4_left_behind_rate,True,0,5,0,一貫して減少,-0.013740458015267154,0.8209923664122137,0.8347328244274809,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_timeloss_total_s,True,3,2,0,判別できない,6574556.902,11189291.958,4614735.056,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_traffic_halting_integral_veh_s,True,3,2,0,判別できない,6474960.0,10184232.0,3709272.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,type4_left_behind_or_exit_count,True,0,5,0,参考（判定しない）,-7.2,430.6,437.8,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,type4_left_behind_or_exit_rate,True,0,5,0,参考（判定しない）,-0.013740458015267177,0.8217557251908397,0.8354961832061069,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_timeloss_per_vehicle_s,True,3,2,0,参考（判定しない）,882.8297896583339,1449.4383240883726,566.6085344300386,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_departdelay_total_s,True,3,2,0,参考（判定しない）,2514.8,19927.2,17412.4,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_unrecorded_pending_total,True,3,1,1,参考（判定しない）,1553.8,2393.4,839.6,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_unrecorded_pending_wait_total_s,True,3,1,1,参考（判定しない）,7405980.3,11416804.8,4010824.5,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_traffic_halting_max,True,3,2,0,参考（判定しない）,691.8,1107.8,416.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_ref_halting_count_integral_veh_s,True,3,2,0,参考（判定しない）,6474960.0,10184232.0,3709272.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_with_drt_ref_halting_count_integral_veh_s,True,4,1,0,参考（判定しない）,6597648.0,10306920.0,3709272.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_drt_timeloss_total_s,True,5,0,0,参考（判定しない）,42490.399999999994,42490.399999999994,0.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_drt_traffic_halting_integral_veh_s,True,5,0,0,参考（判定しない）,35328.0,35328.0,0.0,
+N07_T0-C0_T0,sensitivity_fleet_effect,N07_T0,C0_T0,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+P07-N14,hypothesis,P07,N14,type4_left_behind_count,True,2,1,2,判別できない,0.4,430.2,429.8,
+P07-N14,hypothesis,P07,N14,type4_left_behind_rate,True,2,1,2,判別できない,0.0007633587786259666,0.8209923664122137,0.8202290076335877,
+P07-N14,hypothesis,P07,N14,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-193856.34200000003,1318937.1,1512793.442,
+P07-N14,hypothesis,P07,N14,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-126108.0,417096.0,543204.0,
+P07-N14,hypothesis,P07,N14,type4_left_behind_or_exit_count,True,2,1,2,参考（判定しない）,0.4,430.6,430.2,
+P07-N14,hypothesis,P07,N14,type4_left_behind_or_exit_rate,True,2,1,2,参考（判定しない）,0.0007633587786259666,0.8217557251908397,0.8209923664122137,
+P07-N14,hypothesis,P07,N14,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-16.474900202244605,112.15605367571763,128.63095387796224,
+P07-N14,hypothesis,P07,N14,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-9709.3,25692.8,35402.1,
+P07-N14,hypothesis,P07,N14,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+P07-N14,hypothesis,P07,N14,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,
+P07-N14,hypothesis,P07,N14,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,
+P07-N14,hypothesis,P07,N14,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-21.4,83.4,104.8,
+P07-N14,hypothesis,P07,N14,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-126108.0,417096.0,543204.0,
+P07-N14,hypothesis,P07,N14,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-272544.0,540288.0,812832.0,
+P07-N14,hypothesis,P07,N14,p2_drt_timeloss_total_s,True,0,5,0,参考（判定しない）,-668.2859999999998,4915.232,5583.518,
+P07-N14,hypothesis,P07,N14,p2_drt_traffic_halting_integral_veh_s,True,2,3,0,参考（判定しない）,-168.0,1188.0,1356.0,
+P07-N14,hypothesis,P07,N14,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,
+PQW07-N14,hypothesis,PQW07,N14,type4_left_behind_count,True,0,2,3,判別できない,-0.4,429.4,429.8,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,type4_left_behind_rate,True,0,2,3,判別できない,-0.0007633587786259443,0.8194656488549619,0.8202290076335877,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_timeloss_total_s,True,0,5,0,一貫して減少,-189897.54400000005,1322895.898,1512793.442,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_traffic_halting_integral_veh_s,True,0,5,0,一貫して減少,-121656.0,421548.0,543204.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,type4_left_behind_or_exit_count,True,0,2,3,参考（判定しない）,-0.4,429.8,430.2,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,type4_left_behind_or_exit_rate,True,0,2,3,参考（判定しない）,-0.0007633587786259443,0.8202290076335877,0.8209923664122137,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_timeloss_per_vehicle_s,True,0,5,0,参考（判定しない）,-16.136040315190833,112.4949135627714,128.63095387796224,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_departdelay_total_s,True,1,4,0,参考（判定しない）,-9730.1,25672.0,35402.1,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_traffic_halting_max,True,0,5,0,参考（判定しない）,-23.4,81.4,104.8,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-121656.0,421548.0,543204.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-267840.0,544992.0,812832.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_drt_timeloss_total_s,True,0,5,0,参考（判定しない）,-729.048,4854.47,5583.518,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_drt_traffic_halting_integral_veh_s,True,2,3,0,参考（判定しない）,-204.0,1152.0,1356.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N14,hypothesis,PQW07,N14,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,type4_left_behind_count,True,0,3,2,判別できない,-0.6,429.4,430.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,type4_left_behind_rate,True,0,3,2,判別できない,-0.0011450381679389166,0.8194656488549619,0.8206106870229007,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_timeloss_total_s,True,2,3,0,判別できない,-52700.27599999993,1322895.898,1375596.1739999999,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_traffic_halting_integral_veh_s,True,2,3,0,判別できない,-35916.0,421548.0,457464.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,type4_left_behind_or_exit_count,True,0,3,2,参考（判定しない）,-0.6,429.8,430.4,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,type4_left_behind_or_exit_rate,True,0,3,2,参考（判定しない）,-0.0011450381679389166,0.8202290076335877,0.8213740458015267,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_timeloss_per_vehicle_s,True,2,3,0,参考（判定しない）,-4.474413760599373,112.4949135627714,116.96932732337078,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_departdelay_total_s,True,2,3,0,参考（判定しない）,1292.5,25672.0,24379.5,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_unrecorded_pending_total,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_unrecorded_pending_wait_total_s,True,0,0,5,参考（判定しない）,0.0,0.0,0.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_unrecorded_background_not_inserted,True,0,0,5,参考（判定しない）,0.0,1958.0,1958.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_traffic_halting_max,True,2,3,0,参考（判定しない）,-15.2,81.4,96.6,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_ref_halting_count_integral_veh_s,True,2,3,0,参考（判定しない）,-35916.0,421548.0,457464.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_with_drt_ref_halting_count_integral_veh_s,True,0,5,0,参考（判定しない）,-336180.0,544992.0,881172.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_drt_timeloss_total_s,True,1,4,0,参考（判定しない）,-167.93599999999986,4854.47,5022.406,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_drt_traffic_halting_integral_veh_s,True,3,2,0,参考（判定しない）,60.0,1152.0,1092.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む
+PQW07-N21,hypothesis,PQW07,N21,p2_main_unrecorded_other_total,True,0,0,5,参考（判定しない）,0.0,582.0,582.0,事前記録 §1-5：域外の安全を確かめられないため、4区分の間の移動として読む

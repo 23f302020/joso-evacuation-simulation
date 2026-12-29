@@ -1,0 +1,9 @@
+group,metric,complete,mean_min_conditions,rank_swaps,means
+fleet_series,type4_left_behind_count,True,N14,4,C0=436.6 N04=430.4 N07=430 N11=430.8 N14=429.8 N21=430
+fleet_series,type4_left_behind_rate,True,N14,4,C0=0.833206 N04=0.821374 N07=0.820611 N11=0.822137 N14=0.820229 N21=0.820611
+fleet_series,p2_main_timeloss_total_s,True,N21,4,C0=1.04225e+07 N04=1.59289e+06 N07=1.39574e+06 N11=6.37038e+06 N14=1.51279e+06 N21=1.3756e+06
+fleet_series,p2_main_traffic_halting_integral_veh_s,True,N21,3,C0=9.49021e+06 N04=592284 N07=464988 N11=5.45374e+06 N14=543204 N21=457464
+n07_operation,type4_left_behind_count,True,PQW07,4,N07=430 P07=430.2 Q07=430.4 W07=429.6 PQW07=429.4
+n07_operation,type4_left_behind_rate,True,PQW07,4,N07=0.820611 P07=0.820992 Q07=0.821374 W07=0.819847 PQW07=0.819466
+n07_operation,p2_main_timeloss_total_s,True,P07,4,N07=1.39574e+06 P07=1.31894e+06 Q07=4.39263e+06 W07=1.39574e+06 PQW07=1.3229e+06
+n07_operation,p2_main_traffic_halting_integral_veh_s,True,P07,4,N07=464988 P07=417096 Q07=3.44347e+06 W07=464988 PQW07=421548
