@@ -53,15 +53,15 @@ BODY_PT = 10.5
 LINE_PITCH_PT = 19.45  # 本文の高さ 247mm ÷ 36行
 TEXT_WIDTH_MM = 165
 CHARS_PER_LINE = 40
-FIG_WIDTH_MM = {"図2-1": 120, "図4-2": 160, "図D-1": 150}  # 地図。ほかの図（流れ図）は130mm
-FIG_DEFAULT_MM = 130
+FIG_DPI, FIG_MAX_WIDTH_MM = 300, 165  # 図は描いた大きさのまま置く（図の中の文字を9pt以上に保つため）
 FIG_MAX_HEIGHT_MM = 200
 WIDE_TABLE_COLS = 7  # これ以上の列の表は横向きのページに置く
 
 CAPTION_RE = re.compile(r"^(図|表)(?:[A-Z]|\d+)-\d+　")
 NOTE_RE = re.compile(r"^(注\d*：|※\d*)")
 CITE_RE = re.compile(r"［(\d+)］")
-NUMERIC_RE = re.compile(r"^[\d,.\-−–〜~%％±+×／/（）()\s約]*$")
+NUMERIC_RE = re.compile(r"^[\d,.\-−–〜~%％±+＋×／/（）()\s約]*$")
+RANGE_RE = re.compile(r"[−＋+\d,.]+（[^（）]*\d[^（）]*）")  # 平均（最小〜最大）
 
 
 # ---------- 文字と段落の書式 ----------
@@ -91,7 +91,30 @@ def style_fonts(style, east, west, size, bold=False):
 
 def clean_inline(s: str) -> str:
     s = s.replace("**", "").replace("`", "")
-    return CITE_RE.sub(r"[\1]", s)
+    s = re.sub(r"\*([^*\n]+)\*", r"\1", s)  # 誌名の斜体の印は外す（形式定義 §2・§7）
+    def renumber(m):
+        return "".join(f"[{n}]" for n in sorted(CITE_NO.get(int(x), int(x)) for x in CITE_RE.findall(m[0])))
+    return re.sub(r"(?:［\d+］)+", renumber, s)
+
+
+CITE_NO: dict[int, int] = {}  # 草稿の仮番号 → 最初に引いた順の番号
+
+
+def number_citations(names):
+    """文献番号を、論文の並びで最初に引いた順に付け直す（形式定義 §7）。草稿の番号は変えない。"""
+    listed = set()
+    for name in names:
+        text = (DRAFT / name).read_text(encoding="utf-8")
+        body = "\n".join(l for l in text.splitlines() if not re.match(r"^-\s*［\d+］", l))
+        listed |= {int(n) for n in re.findall(r"^-\s*［(\d+)］", text, flags=re.M)}
+        for n in CITE_RE.findall(body):
+            CITE_NO.setdefault(int(n), len(CITE_NO) + 1)
+    if set(CITE_NO) - listed:
+        raise SystemExit(f"文献一覧に無い番号を引いている：{sorted(set(CITE_NO) - listed)}")
+    unused = sorted(listed - set(CITE_NO))
+    print("本文で引いていない文献（草稿の番号）：", unused or "なし")
+    for n in unused:
+        CITE_NO[n] = len(CITE_NO) + 1
 
 
 def add_text(p, text, size=None, bold=False, east=MINCHO, west=CENTURY):
@@ -173,9 +196,25 @@ def set_grid(section):
     sp.append(grid)
 
 
+def drop_spacer(doc) -> bool:
+    """直前が、表の後にあけた空行なら取り除く。"""
+    els = [e for e in doc.element.body if e.tag != qn("w:sectPr")]
+    if len(els) < 2 or els[-2].tag != qn("w:tbl") or els[-1].tag != qn("w:p") or "".join(els[-1].itertext()).strip():
+        return False
+    doc.element.body.remove(els[-1])
+    return True
+
+
 def switch_orientation(doc, landscape: bool):
     """改ページして向きを変える（列の多い表だけを横向きのページに置くため）。ページ番号は続ける。"""
+    drop_spacer(doc)
     s = doc.add_section(WD_SECTION.NEW_PAGE)
+    # 区切りの段落を1ptにする（表がページいっぱいのとき、空のページができるのを防ぐ）
+    q = doc.paragraphs[-1]
+    if not q.text:
+        q.paragraph_format.line_spacing = Pt(1)
+        q.paragraph_format.space_before = q.paragraph_format.space_after = Pt(0)
+        no_grid(q)
     if landscape:
         s.orientation = WD_ORIENT.LANDSCAPE
         s.page_width, s.page_height = Mm(297), Mm(210)
@@ -233,7 +272,9 @@ def title_page(doc):
         pf(p, WD_ALIGN_PARAGRAPH.CENTER, Pt(0), before=before)
         add_text(p, text, size, bold, east, west)
     line("令和8年度　卒業論文", 12, GOTHIC, ARIAL, before=48)
-    line(TITLE, 16, GOTHIC, ARIAL, True, before=96)
+    cut = TITLE.index("デマンド交通")  # 語の途中で折り返さないよう、ここで改行する
+    line(TITLE[:cut], 18, GOTHIC, ARIAL, True, before=96)
+    line(TITLE[cut:], 18, GOTHIC, ARIAL, True)
     line(SUBTITLE, 14, GOTHIC, ARIAL, before=12)
     line("＿＿＿＿学部　＿＿＿＿学科", 14, before=150)
     line("眞坂研究室", 14, before=8)
@@ -289,8 +330,16 @@ def caption(doc, text, is_table):
 
 
 def note(doc, text):
+    """図表の注。表のすぐ下に置き、注の後をあける。注が続くときは間をあけない。"""
+    if drop_spacer(doc):  # 注だけが次のページへ行かないよう、表の最後の行とつなぐ
+        for c in doc.tables[-1].rows[-1].cells:
+            c.paragraphs[0].paragraph_format.keep_with_next = True
+    prev = doc.paragraphs[-1]
+    if prev._p is doc.element.body[-2] and prev.text.startswith(("注", "※")):
+        prev.paragraph_format.space_after = Pt(0)
     p = doc.add_paragraph()
-    pf(p, WD_ALIGN_PARAGRAPH.JUSTIFY, Pt(0))
+    pf(p, WD_ALIGN_PARAGRAPH.JUSTIFY, Pt(0), before=2, after=10)
+    no_grid(p)
     add_text(p, text, 9)
 
 
@@ -305,9 +354,10 @@ def list_item(doc, text, number=None):
 
 
 def figure(doc, img_path: Path, label: str):
-    w_mm = FIG_WIDTH_MM.get(label, FIG_DEFAULT_MM)
     with Image.open(img_path) as im:
         w, h = im.size
+    w_mm = w / FIG_DPI * 25.4
+    assert w_mm <= FIG_MAX_WIDTH_MM, f"{label} の幅 {w_mm:.0f}mm が本文幅を超える"
     if w_mm * h / w > FIG_MAX_HEIGHT_MM:
         w_mm = FIG_MAX_HEIGHT_MM * w / h
     p = doc.add_paragraph()
@@ -351,7 +401,7 @@ def table(doc, rows: list[str], width_mm: float = TEXT_WIDTH_MM):
 
     def longest_token(x: str) -> float:  # 途中で折り返したくない語の幅
         toks = [t for t in re.split(r"[（(・／/，、 ）)]", clean_inline(x)) if t]
-        return max((units(t) for t in toks), default=0)
+        return max((sum(1.05 if ch.isascii() and ch.isupper() else 0.72 if ord(ch) < 0x2000 else 1 for ch in t) for t in toks), default=0)
 
     char_tw = size * 20 * 1.1  # 1字の幅（twip）。字間の分を少し足す
     pad_tw = 230               # セルの左右の余白
@@ -359,18 +409,25 @@ def table(doc, rows: list[str], width_mm: float = TEXT_WIDTH_MM):
     mins, weights = [], []
     for j in range(ncol):
         col = [clean_inline(r[j]) if j < len(r) else "" for r in body] or [""]
-        need = max([min(longest_token(c), 8) for c in col] + [min(longest_token(head[j]), 6), 2])
+        need = max([min(longest_token(c), 9) for c in col] + [min(longest_token(head[j]), 6), 2])
+        ranges = [units(c[c.index("（"):]) * 1.3 for c in col if RANGE_RE.fullmatch(c)]  # 範囲は1行に収める
+        need = max([need] + ranges)
         mins.append(int(need * char_tw + pad_tw))
         lens = [units(c) for c in col]
         weights.append(min(0.6 * sum(lens) / len(lens) + 0.4 * max(lens), 45))
+    if sum(mins) > total_tw:  # 入りきらないときは同じ割合で縮める
+        mins = [int(m * total_tw / sum(mins)) for m in mins]
     rest = max(total_tw - sum(mins), 0)
     wsum = sum(weights) or 1
     twips = [int(m + rest * w / wsum) for m, w in zip(mins, weights)]
     grid = t._tbl.tblGrid
     for gc, tw in zip(grid.findall(qn("w:gridCol")), twips):
         gc.set(qn("w:w"), str(tw))
+    # 小さい表はページをまたがない。大きい表は、見出し行だけ、または最後の1行だけが離れないようにする
+    small = len(body) <= 12 and all(units(clean_inline(c)) <= 24 for r in body for c in r)
     for i, cells in enumerate([head] + body):
         row = t.rows[i]
+        keep = i < len(body) and (small or i <= 1 or i == len(body) - 1)
         trPr = row._tr.get_or_add_trPr()
         trPr.append(OxmlElement("w:cantSplit"))
         if i == 0:
@@ -382,9 +439,11 @@ def table(doc, rows: list[str], width_mm: float = TEXT_WIDTH_MM):
             p = c.paragraphs[0]
             plain = clean_inline(text)
             center = i == 0 or (j < len(aligns) and aligns[j]) or bool(
-                plain and NUMERIC_RE.match(plain))
-            pf(p, WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT, Pt(0))
+                plain and (plain == "—" or NUMERIC_RE.match(plain)))
+            pf(p, WD_ALIGN_PARAGRAPH.CENTER if center else WD_ALIGN_PARAGRAPH.LEFT, Pt(0), keep=keep)
             no_grid(p)
+            if i and RANGE_RE.fullmatch(plain) and units(plain) * size * 20 * 1.35 + pad_tw > twips[j]:
+                text = plain.replace("（", "\n（")  # 平均と範囲の間で折り返す
             add_text(p, text, size, bold=(i == 0))
             if i == 0:
                 shd = OxmlElement("w:shd")
@@ -486,7 +545,7 @@ def render_md(doc, lines: list[str], base: Path, refs: list, shift: int = 0):
 def references(doc, refs):
     p = doc.add_paragraph(style="Heading 1")
     add_text(p, "参考文献", east=GOTHIC, west=ARIAL)
-    for n, text in sorted(refs):
+    for n, text in sorted((CITE_NO[n], t) for n, t in refs):
         p = doc.add_paragraph()
         pf(p, WD_ALIGN_PARAGRAPH.LEFT, char(-2), char(2))
         add_text(p, f"[{n}] {text}")
@@ -501,6 +560,7 @@ def main() -> int:
         print(f"止めた：{out.name} は既にある（上書きしない）", file=sys.stderr)
         return 1
 
+    number_citations(CHAPTERS + APPENDICES)
     doc = Document()
     setup_styles(doc)
     s0 = doc.sections[0]

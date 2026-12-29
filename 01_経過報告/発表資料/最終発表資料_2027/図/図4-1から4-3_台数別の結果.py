@@ -1,4 +1,4 @@
-"""図4-2（逃げ遅れの3つの見方）・図4-3（損失時間）・図4-4（停止台数の時間積分）。台数別、5 seedの平均と最小〜最大。
+"""図4-1（逃げ遅れの3つの見方）・図4-2（損失時間）・図4-3（停止台数の時間積分）。台数別、5 seedの平均と最小〜最大。
 集計表（thesis_analysis の run_metrics.csv）だけを読む。値はここに書かない。
 使い方: 4年次本研究 で  04_プログラム/venv/Scripts/python.exe <このファイル>"""
 import csv
@@ -33,18 +33,18 @@ def panel(ax, metric, ylabel, scale=1.0, ylim=None, join=True):
 def legend(fig, join=True):
     from matplotlib.lines import Line2D
     fig.legend(handles=[Line2D([], [], color=MAIN, lw=1.6, marker="o", ms=7, mfc=MAIN, mec="white", label="5 seedの平均と最小〜最大"),
-                        Line2D([], [], color=SEED, lw=.9 if join else 0, marker="o", ms=2.6 if join else 3.6, label="各seedの値（同じseedを線で結ぶ）" if join else "各seedの値（右にずらして表示）"),
+                        Line2D([], [], color=SEED, lw=.9 if join else 0, marker="o", ms=2.6 if join else 3.6, label="各seedの値（線で結ぶ）" if join else "各seedの値（右にずらす）"),
                         Line2D([], [], color=SUB, lw=.9, ls=(0, (4, 3)), label="7台：2015年度の運行規模")],
-               loc="upper center", ncol=3, frameon=False, fontsize=8, handlelength=2.2, columnspacing=1.4)
+               loc="upper center", ncol=3, frameon=False, fontsize=9, handlelength=1.6, handletextpad=.5, columnspacing=1.1)
 
-fig, axs = plt.subplots(1, 3, figsize=(6.5, 3.5))
+fig, axs = plt.subplots(1, 3, figsize=(6.3, 3.6))
 panel(axs[0], "type4_left_behind_count", "人数（人）", ylim=(400, 460)); axs[0].set_title("(a) 逃げ遅れ", fontsize=9.5)
 panel(axs[1], "type4_left_behind_or_exit_count", "人数（人）", ylim=(400, 460)); axs[1].set_title("(b) 逃げ遅れ＋域外退出", fontsize=9.5)
 panel(axs[2], "type4_admitted_count", "人数（人）", ylim=(0, 60)); axs[2].set_title("(c) 施設受入", fontsize=9.5)
-for a in axs[:2]: a.text(.98, .02, "縦軸は400人から", transform=a.transAxes, ha="right", va="bottom", fontsize=8, color=SUB)
-legend(fig); fig.tight_layout(rect=(0, 0, 1, .92), w_pad=1.2); fig.savefig(OUT / "図4-2_逃げ遅れ人数_台数別.png", dpi=300); plt.close(fig)
-for name, metric, lab in (("図4-3_損失時間_台数別", "p2_main_timeloss_total_s", "損失時間の総量（百万秒）"),
-                          ("図4-4_停止台数の時間積分_台数別", "p2_main_traffic_halting_integral_veh_s", "停止台数の時間積分（百万台・秒）")):
-    fig, ax = plt.subplots(figsize=(6.5, 3.6)); m = panel(ax, metric, lab, 1e6, join=False); ax.set_ylim(bottom=0)
+for a in axs[:2]: a.text(.98, .02, "400人から", transform=a.transAxes, ha="right", va="bottom", fontsize=9, color=SUB)
+legend(fig); fig.tight_layout(rect=(0, 0, 1, .92), w_pad=1.2); fig.savefig(OUT / "図4-1_逃げ遅れ人数_台数別.png", dpi=300); plt.close(fig)
+for name, metric, lab in (("図4-2_損失時間_台数別", "p2_main_timeloss_total_s", "損失時間の総量（百万秒）"),
+                          ("図4-3_停止台数の時間積分_台数別", "p2_main_traffic_halting_integral_veh_s", "停止台数の時間積分（百万台・秒）")):
+    fig, ax = plt.subplots(figsize=(6.3, 3.6)); m = panel(ax, metric, lab, 1e6, join=False); ax.set_ylim(bottom=0)
     legend(fig, join=False); fig.tight_layout(rect=(0, 0, 1, .92)); fig.savefig(OUT / f"{name}.png", dpi=300); plt.close(fig)
     print(name, [round(q, 2) for q in m])

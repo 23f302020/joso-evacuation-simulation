@@ -1,4 +1,4 @@
-"""付録D 表D-4：私有車と背景交通に分けた損失時間。合計が集計表と一致することを確かめて印刷する（読取りのみ）。"""
+"""付録D 表D-5：私有車と背景交通に分けた損失時間。合計が集計表と一致することを確かめて印刷する（読取りのみ）。"""
 import csv, math, xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path

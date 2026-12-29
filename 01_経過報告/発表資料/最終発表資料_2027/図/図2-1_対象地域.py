@@ -52,7 +52,7 @@ for g in cross.geometry:
     if all(p.distance(q) > 150 for q in pts): pts.append(p)
 print("鬼怒川を渡る道路の橋", len(pts))
 x0, y0, x1, y1 = city.total_bounds
-fig, ax = plt.subplots(figsize=(6.3, 8.6))
+fig, ax = plt.subplots(figsize=(6.3, 8.5))
 city.plot(ax=ax, fc="#fafafa", ec="none", zorder=0)
 domain.plot(ax=ax, fc="#e3e3e3", ec="none", zorder=1)
 flood.plot(ax=ax, fc="#9ecae1", ec="none", alpha=.75, zorder=2)
@@ -66,18 +66,18 @@ ax.scatter([p.x for p in pts], [p.y for p in pts], marker="s", s=17, fc="white",
 ax.scatter(ex.x, ex.y, marker="^", s=42, fc="#1a9641", ec="black", lw=.6, zorder=9)
 ax.scatter(sh.geometry.x, sh.geometry.y, marker="*", s=190, fc="#ffe600", ec="black", lw=.8, zorder=10)
 bb = dict(boxstyle="round,pad=.2", fc="white", ec="#888888", lw=.5, alpha=.94)
-def note(txt, xy, d, **k): ax.annotate(txt, xy, xytext=d, textcoords="offset points", fontsize=7.6, bbox=bb, zorder=12, arrowprops=dict(arrowstyle="-", lw=.6), **k)
-off = {"shelter_2": (-112, 16), "shelter_8": (48, 34), "shelter_3": (58, -34), "shelter_4": (58, -72)}
+def note(txt, xy, d, **k): ax.annotate(txt, xy, xytext=d, textcoords="offset points", fontsize=9, bbox=bb, zorder=12, arrowprops=dict(arrowstyle="-", lw=.6), **k)
+off = {"shelter_2": (-112, 16), "shelter_8": (48, 34), "shelter_3": (48, -34), "shelter_4": (58, -72)}
 for i, g in zip(sh.id, sh.geometry): note(f"{info[i][0]}\n（定員{info[i][1]}人）", (g.x, g.y), off[i])
 note("決壊（三坂町）\n12時50分頃", (b.x, b.y), (-98, -8)); note("溢水（若宮戸）\n6時頃", (o.x, o.y), (-92, 8))
 ax.set_xlim(x0 - 600, x1 + 2600); ax.set_ylim(y0 - 500, domain.total_bounds[3] + 400); ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
 sx, sy = x1 - 500, y0 + 100
-ax.plot([sx, sx + 2000], [sy, sy], color="black", lw=2.5); ax.text(sx + 1000, sy + 130, "2 km", ha="center", fontsize=8)
+ax.plot([sx, sx + 2000], [sy, sy], color="black", lw=2.5); ax.text(sx + 1000, sy + 130, "2 km", ha="center", fontsize=9)
 ax.annotate("北", (x1 + 2000, y1 + 1200), xytext=(x1 + 2000, y1 - 250), ha="center", fontsize=9, arrowprops=dict(arrowstyle="-|>", lw=1.3, color="black"))
 h = [Line2D([], [], color="#444444", lw=1.1, ls="-.", label="常総市の行政界（2015年）"), Patch(fc="#e3e3e3", ec="black", label="対象地域（水理計算域）"),
      Patch(fc="#9ecae1", label="推定浸水範囲（9月10日18時）"), Line2D([], [], color="#2171b5", lw=2.6, label="鬼怒川"),
      Line2D([], [], marker="X", ls="", ms=9, mfc="#d7191c", mec="black", label="決壊箇所"), Line2D([], [], marker="D", ls="", ms=6.5, mfc="#ff9900", mec="black", label="溢水箇所"),
      Line2D([], [], marker="*", ls="", ms=12, mfc="#ffe600", mec="black", label="対象地域内の避難所（4か所）"), Line2D([], [], marker="^", ls="", ms=6.5, mfc="#1a9641", mec="black", label="行き先にできる域外の出口（13か所）"),
      Line2D([], [], marker="s", ls="", ms=4.5, mfc="white", mec="black", label="鬼怒川を渡る橋"), Line2D([], [], color="#555555", lw=1, label="主要な道路")]
-ax.legend(handles=h, loc="upper center", bbox_to_anchor=(.5, -.01), ncol=2, fontsize=7.6, frameon=False, columnspacing=1.5)
+ax.legend(handles=h, loc="upper center", bbox_to_anchor=(.5, -.01), ncol=2, fontsize=9, frameon=False, columnspacing=1.0, handletextpad=.5)
 fig.savefig(Path(__file__).with_suffix(".png"), dpi=300, bbox_inches="tight", facecolor="white")

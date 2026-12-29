@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, Polygon
 plt.rcParams.update({"font.family": "BIZ UDGothic"})
 OUT = Path(__file__).parent
-FS = 8.2
+FS = 9.2
 def canvas(w, h, xmax, ymax):
     f, a = plt.subplots(figsize=(w, h)); a.set_xlim(-1, xmax + 1); a.set_ylim(-1.5, ymax); a.axis("off"); return f, a
 def box(a, x, y, w, h, t, fc="white", lw=.9):
@@ -17,9 +17,9 @@ def dia(a, x, y, w, h, t):
 def arr(a, *p, t=None, at=None, ha="left"):
     if len(p) > 2: a.plot([q[0] for q in p[:-1]], [q[1] for q in p[:-1]], color="black", lw=.9, zorder=1, solid_joinstyle="miter")
     a.annotate("", p[-1], xytext=p[-2], arrowprops=dict(arrowstyle="-|>", lw=.9, color="black", shrinkA=0, shrinkB=0), zorder=1)
-    if t: a.text(*at, t, fontsize=7.4, ha=ha, va="center", zorder=4, bbox=dict(fc="white", ec="none", pad=.6))
+    if t: a.text(*at, t, fontsize=9, ha=ha, va="center", zorder=4, bbox=dict(fc="white", ec="none", pad=.6))
 # --- 図3-1
-f, a = canvas(6.3, 5.6, 100, 90)
+f, a = canvas(7.0, 6.2, 100, 90)
 box(a, 50, 84, 56, 9, "国勢調査250mメッシュ人口\n（常総市域）"); arr(a, (50, 79.5), (50, 71.5))
 box(a, 50, 66.5, 56, 10, "浸水範囲（t7）と交差する区画（市域候補）\n391区画・19,366人")
 arr(a, (50, 61.5), (50, 57), (27, 57), (27, 49.5), t="中心点が水理計算域の内", at=(27, 54), ha="center"); arr(a, (50, 57), (77, 57), (77, 49.5), t="中心点が水理計算域の外", at=(77, 54), ha="center")
@@ -28,7 +28,7 @@ arr(a, (27, 39.5), (27, 33)); box(a, 27, 26, 46, 14, "道路に接続した起�
 arr(a, (27, 19), (27, 13)); box(a, 27, 6.5, 50, 13, "簡易実験の住民区分（私有車3,930台）\nType1 6,402人　Type2 2,648人\nType3 1,126人　Type4 471人")
 f.savefig(OUT / "図3-1_対象人口の抽出過程.png", dpi=300, bbox_inches="tight", facecolor="white")
 # --- 図3-2
-f, a = canvas(6.5, 9.2, 130, 184); G = "#dcebf7"
+f, a = canvas(7.6, 9.9, 130, 184); G = "#dcebf7"
 box(a, 60, 179, 50, 8, "対象者（対象地域の住民）"); arr(a, (60, 175), (60, 169))
 dia(a, 60, 160, 62, 18, "出発時刻（K1）が\n12時50分より前か"); arr(a, (29, 160), (12, 160), (12, 9), t="はい", at=(24, 162.5), ha="center")
 arr(a, (60, 151), (60, 145), t="いいえ", at=(62, 148)); dia(a, 60, 136, 62, 18, "18時50分までに\n出発時刻が来るか")

@@ -22,12 +22,12 @@ if __name__ == "__main__":
     print("積分値は10試行とも集計表と一致")
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     plt.rcParams.update({"font.family": "BIZ UDGothic", "font.size": 9.5})
-    fig, axs = plt.subplots(1, 2, figsize=(6.5, 3.2), sharey=True)
+    fig, axs = plt.subplots(1, 2, figsize=(6.3, 3.2), sharey=True)
     for ax, c in zip(axs, COND):
         for s in SEEDS:
             v = ser[c, s]; x = [12 + 50 / 60 + t / 3600 for t in sorted(v)]; y = [v[t] for t in sorted(v)]; big = max(y) > 1000
             ax.plot(x, y, color="#257de0" if big else "#8a8a8a", lw=1.6 if big else 1.0)
-            if big: ax.annotate(f"seed {s}", (x[-1], y[-1]), xytext=(-4, 5 if s == "101" else -12), textcoords="offset points", ha="right", fontsize=8.5, color="#191919")
+            if big: ax.annotate(f"seed {s}", (x[-1], y[-1]), xytext=(-4, 5 if s == "101" else -12), textcoords="offset points", ha="right", fontsize=9, color="#191919")
         ax.set_title(COND[c], fontsize=9.5); ax.set_xticks(range(13, 19)); ax.set_xticklabels([f"{h}時" for h in range(13, 19)]); ax.set_xlabel("時刻（9月10日）")
         ax.grid(axis="y", color="#e6e6e6", lw=.7); ax.set_axisbelow(True); ax.set_ylim(0, 2000)
         for q in ("top", "right"): ax.spines[q].set_visible(False)
