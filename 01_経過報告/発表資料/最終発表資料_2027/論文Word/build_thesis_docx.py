@@ -35,6 +35,7 @@ CHAPTERS = [
     "第5章_5.5_限界と適用範囲_本文v02.md",
     "第6章_結論_本文v02.md",
 ]
+ABSTRACT = "要旨_本文v02.md"
 APPENDICES = [
     "付録A_基礎分析と修正履歴_本文v02.md",
     "付録B_入力と計算条件_本文v02.md",
@@ -242,8 +243,20 @@ def title_page(doc):
     line("＿＿＿＿年＿＿月", 12, before=24)
 
 
+def abstract_page(doc):
+    """要旨（形式定義 §4.2、1ページ）。目次には載せないので、見出しのスタイルは使わない。"""
+    p = doc.add_paragraph()
+    pf(p, WD_ALIGN_PARAGRAPH.CENTER, Pt(0), after=LINE_PITCH_PT)
+    add_text(p, "要旨", 14, True, GOTHIC, ARIAL)
+    for s in (DRAFT / ABSTRACT).read_text(encoding="utf-8").split("\n\n"):
+        s = s.strip()
+        if s and not s.startswith(("#", ">")):
+            body_para(doc, s)
+
+
 def toc_page(doc):
     p = doc.add_paragraph()
+    p.paragraph_format.page_break_before = True
     pf(p, WD_ALIGN_PARAGRAPH.CENTER, Pt(0), after=LINE_PITCH_PT)
     add_text(p, "目次", 14, True, GOTHIC, ARIAL)
     p = doc.add_paragraph()
@@ -498,6 +511,7 @@ def main() -> int:
     s1 = doc.add_section(WD_SECTION.NEW_PAGE)
     page_setup(s1)
     page_numbers(s1, "lowerRoman")
+    abstract_page(doc)
     toc_page(doc)
 
     s2 = doc.add_section(WD_SECTION.NEW_PAGE)
